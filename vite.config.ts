@@ -12,7 +12,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/app.tsx',
-                'resources/js/ga/main.tsx',
+                'resources/js/apps/ga/main.tsx',
             ],
             refresh: true,
             fonts: [
@@ -50,7 +50,7 @@ export default defineConfig({
             'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
-            'resources/js/ga/**',
+            'resources/js/apps/ga/**',
         ],
         options: {
             denyWarnings: true,

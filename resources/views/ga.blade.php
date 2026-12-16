@@ -6,7 +6,7 @@
         <title>GA System - Fuji Seat Indonesia</title>
 
         @viteReactRefresh
-        @vite('resources/js/ga/main.tsx')
+        @vite('resources/js/apps/ga/main.tsx')
     </head>
     <body>
         <div id="root"></div>
