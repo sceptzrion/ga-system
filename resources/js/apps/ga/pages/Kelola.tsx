@@ -24,8 +24,8 @@ import {
 } from '../components/ui';
 import { useIsDesktop, useNow } from '../lib/hooks';
 import {
-    DEPARTMENTS,
     describeChange,
+    groupRoomsByLocation,
     useStore,
     type HistoryEntry,
 } from '../lib/store';
@@ -55,9 +55,15 @@ export default function KelolaPage() {
     const [panel, setPanel] = useState<PanelState>(null);
     const [histLimit, setHistLimit] = useState(8);
 
+    const roomGroups = useMemo(() => groupRoomsByLocation(s.rooms), [s.rooms]);
     const depts = useMemo(
-        () => [...new Set([...DEPARTMENTS, ...s.bookings.map((b) => b.dept)])],
-        [s.bookings],
+        () => [
+            ...new Set([
+                ...s.departments.map((d) => d.name),
+                ...s.bookings.map((b) => b.dept),
+            ]),
+        ],
+        [s.departments, s.bookings],
     );
     const rangeErr =
         from && to && from > to
@@ -105,7 +111,7 @@ export default function KelolaPage() {
                     setPanel({
                         mode: 'edit',
                         bookingId: b.id,
-                        draft: draftFromBooking(b),
+                        draft: draftFromBooking(b, s.me),
                     })
                 }
                 onCancelled={() => undefined}
@@ -133,9 +139,16 @@ export default function KelolaPage() {
             />
         ) : null);
 
-    const statusLabel = (st: 'terjadwal' | 'batal') =>
-        st === 'batal' ? (
-            <StatusLabel tone="err">Batal</StatusLabel>
+    const statusLabel = (b: {
+        status: 'terjadwal' | 'batal';
+        overriddenBy?: string;
+    }) =>
+        b.status === 'batal' ? (
+            b.overriddenBy ? (
+                <StatusLabel tone="wait">Ditimpa</StatusLabel>
+            ) : (
+                <StatusLabel tone="err">Batal</StatusLabel>
+            )
         ) : (
             <StatusLabel tone="ok">Terjadwal</StatusLabel>
         );
@@ -145,8 +158,8 @@ export default function KelolaPage() {
     return (
         <div>
             <PageHeader
-                title="Kelola Pemesanan"
-                desc="Semua pemesanan ruang rapat. Klik baris untuk melihat detail, mengubah jadwal, atau membatalkan."
+                title="Kelola Jadwal"
+                desc="Semua jadwal ruang rapat. Klik baris untuk melihat detail, mengubah jadwal, atau membatalkan."
             />
 
             <Card className="mb-4 p-4">
@@ -181,11 +194,15 @@ export default function KelolaPage() {
                             onChange={(e) => setFRoom(e.target.value)}
                         >
                             <option value="all">Semua ruangan</option>
-                            {s.rooms.map((r) => (
-                                <option key={r.id} value={r.id}>
-                                    {r.name}
-                                    {r.active ? '' : ' (nonaktif)'}
-                                </option>
+                            {roomGroups.map((g) => (
+                                <optgroup key={g.location} label={g.location}>
+                                    {g.rooms.map((r) => (
+                                        <option key={r.id} value={r.id}>
+                                            {r.name}
+                                            {r.active ? '' : ' (nonaktif)'}
+                                        </option>
+                                    ))}
+                                </optgroup>
                             ))}
                         </Select>
                     </Field>
@@ -228,7 +245,7 @@ export default function KelolaPage() {
                         </p>
                     ) : (
                         <p className="text-cap text-abu">
-                            {rows.length} pemesanan
+                            {rows.length} jadwal
                             {from && to ? ` · ${fmtDateRange(from, to)}` : ''}
                         </p>
                     )}
@@ -248,8 +265,8 @@ export default function KelolaPage() {
                 {rows.length === 0 ? (
                     <EmptyState
                         icon={ListFilter}
-                        title="Tidak ada pemesanan yang cocok"
-                        desc="Ubah rentang tanggal atau filter untuk melihat pemesanan lain."
+                        title="Tidak ada jadwal yang cocok"
+                        desc="Ubah rentang tanggal atau filter untuk melihat jadwal lain."
                         action={
                             !isDefault ? (
                                 <Button onClick={reset}>
@@ -266,8 +283,8 @@ export default function KelolaPage() {
                                 <th className={th}>Jam</th>
                                 <th className={th}>Ruangan</th>
                                 <th className={th}>Agenda</th>
-                                <th className={th}>Pemesan</th>
-                                <th className={th}>Bagian</th>
+                                <th className={th}>Dicatat oleh</th>
+                                <th className={th}>Divisi</th>
                                 <th className={th}>Status</th>
                                 <th className={th}>
                                     <span className="sr-only">Aksi</span>
@@ -316,13 +333,9 @@ export default function KelolaPage() {
                                     >
                                         {b.agenda}
                                     </td>
-                                    <td className={td}>
-                                        {s.userOf(b.userId)?.name ?? '-'}
-                                    </td>
+                                    <td className={td}>{b.bookerName}</td>
                                     <td className={td}>{b.dept}</td>
-                                    <td className={td}>
-                                        {statusLabel(b.status)}
-                                    </td>
+                                    <td className={td}>{statusLabel(b)}</td>
                                     <td className={cx(td, 'py-1 text-right')}>
                                         <Button
                                             variant="ghost"
@@ -372,11 +385,10 @@ export default function KelolaPage() {
                                         </p>
                                         <p className="text-cap text-abu">
                                             {s.roomName(b.roomId)} ·{' '}
-                                            {s.userOf(b.userId)?.name ?? '-'} ·{' '}
-                                            {b.dept}
+                                            {b.bookerName} · {b.dept}
                                         </p>
                                     </div>
-                                    {statusLabel(b.status)}
+                                    {statusLabel(b)}
                                 </button>
                             </li>
                         ))}
@@ -387,7 +399,7 @@ export default function KelolaPage() {
             <Card>
                 <CardHeader
                     title="Riwayat perubahan"
-                    desc="Siapa, kapan, dan apa yang diubah pada pemesanan"
+                    desc="Siapa, kapan, dan apa yang diubah pada jadwal ruang rapat"
                 />
                 {history.length === 0 ? (
                     <p className="text-cap text-abu px-5 py-6">
@@ -416,11 +428,11 @@ export default function KelolaPage() {
 
             {panelContent &&
                 (isDesktop ? (
-                    <Drawer label="Detail pemesanan" onClose={close}>
+                    <Drawer label="Detail jadwal" onClose={close}>
                         {panelContent}
                     </Drawer>
                 ) : (
-                    <Sheet label="Detail pemesanan" onClose={close}>
+                    <Sheet label="Detail jadwal" onClose={close}>
                         {panelContent}
                     </Sheet>
                 ))}
@@ -430,19 +442,22 @@ export default function KelolaPage() {
 
 function HistoryRow({ h }: { h: HistoryEntry }) {
     const s = useStore();
-    const actor = s.userOf(h.actorId);
     const verb =
         h.action === 'dibuat'
             ? 'membuat'
             : h.action === 'diubah'
               ? 'mengubah'
-              : 'membatalkan';
+              : h.action === 'ditimpa'
+                ? 'menimpa'
+                : 'membatalkan';
     const changes = h.prev ? describeChange(h.prev, h.snap, s.roomName) : [];
     return (
         <li className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
             <span className="w-24 shrink-0 pt-0.5">
                 {h.action === 'dibatalkan' ? (
                     <StatusLabel tone="err">Batal</StatusLabel>
+                ) : h.action === 'ditimpa' ? (
+                    <StatusLabel tone="wait">Ditimpa</StatusLabel>
                 ) : h.action === 'diubah' ? (
                     <StatusLabel tone="neutral">Diubah</StatusLabel>
                 ) : (
@@ -451,15 +466,15 @@ function HistoryRow({ h }: { h: HistoryEntry }) {
             </span>
             <div className="min-w-0 flex-1 basis-60">
                 <p>
-                    <span className="font-semibold">
-                        {actor?.name ?? 'Pengguna'}
-                    </span>
-                    <span className="text-abu"> ({actor?.dept ?? '-'})</span>{' '}
-                    {verb} pesanan{' '}
+                    <span className="font-semibold">{h.actor.name}</span>
+                    <span className="text-abu"> ({h.actor.dept})</span> {verb}{' '}
+                    jadwal{' '}
                     <span
                         className={cx(
                             'font-semibold',
-                            h.action === 'dibatalkan' && 'line-through',
+                            (h.action === 'dibatalkan' ||
+                                h.action === 'ditimpa') &&
+                                'line-through',
                         )}
                     >
                         {h.snap.agenda}

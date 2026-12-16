@@ -162,7 +162,7 @@ export default function RuanganPage() {
                               s.toast(
                                   'ok',
                                   'Ruangan diaktifkan kembali',
-                                  `${r.name} bisa dipesan lagi.`,
+                                  `${r.name} bisa dijadwalkan lagi.`,
                               );
                           },
                       },
@@ -314,7 +314,7 @@ export default function RuanganPage() {
         s.toast(
             'ok',
             'Ruangan dinonaktifkan',
-            `${target.name} tidak bisa dipesan lagi. Riwayatnya tetap tersimpan.`,
+            `${target.name} tidak bisa dijadwalkan lagi. Riwayatnya tetap tersimpan.`,
         );
         setConfirm(null);
     }
@@ -368,7 +368,7 @@ export default function RuanganPage() {
                         <EmptyState
                             icon={DoorOpen}
                             title="Belum ada ruangan"
-                            desc="Tambahkan ruangan agar karyawan bisa memesan."
+                            desc="Tambahkan ruangan agar bisa dijadwalkan."
                             action={
                                 <Button
                                     variant="primary"
@@ -507,8 +507,8 @@ export default function RuanganPage() {
                     }
                 >
                     <p>
-                        Ruangan tidak bisa dipesan lagi dan tidak tampil di tab
-                        jadwal. Riwayat pemesanannya tetap tersimpan.
+                        Ruangan tidak bisa dijadwalkan lagi dan tidak tampil di
+                        pilihan jadwal. Riwayat penggunaannya tetap tersimpan.
                     </p>
                     {targetUp.length > 0 ? (
                         <div className="mt-4">
@@ -518,7 +518,7 @@ export default function RuanganPage() {
                             >
                                 Jadwal berikut tidak dibatalkan otomatis. Ubah
                                 atau batalkan lewat Ruang Rapat &gt; Kelola
-                                Pemesanan bila perlu.
+                                Jadwal bila perlu.
                             </Message>
                             <ul className="divide-garis rounded-btn border-garis mt-3 max-h-60 divide-y overflow-y-auto border">
                                 {targetUp.map((b) => (
@@ -531,9 +531,7 @@ export default function RuanganPage() {
                                                 {b.agenda}
                                             </span>
                                             <span className="text-cap text-abu block">
-                                                {s.userOf(b.userId)?.name ??
-                                                    '-'}{' '}
-                                                · {b.dept}
+                                                {b.bookerName} · {b.dept}
                                             </span>
                                         </span>
                                         <span className="text-cap shrink-0 text-right">
@@ -587,10 +585,10 @@ export default function RuanganPage() {
                             tone="err"
                             title={`${target.name} sudah pernah dipakai`}
                         >
-                            Tercatat {targetUsage} pemesanan. Agar riwayat tetap
+                            Tercatat {targetUsage} jadwal. Agar riwayat tetap
                             utuh, ruangan yang sudah dipakai tidak bisa dihapus.
                             {target.active
-                                ? ' Nonaktifkan saja supaya tidak bisa dipesan lagi.'
+                                ? ' Nonaktifkan saja supaya tidak bisa dijadwalkan lagi.'
                                 : ' Ruangan ini sudah nonaktif.'}
                         </Message>
                     </Dialog>

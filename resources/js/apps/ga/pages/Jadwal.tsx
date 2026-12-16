@@ -27,7 +27,9 @@ import {
     CardHeader,
     cx,
     EmptyState,
+    Field,
     PageHeader,
+    Select,
     StatusLabel,
 } from '../components/ui';
 import { useIsDesktop, useNow, type Now } from '../lib/hooks';
@@ -35,6 +37,7 @@ import {
     buildRows,
     conflictsFor,
     describeChange,
+    groupRoomsByLocation,
     isOperationalDay,
     spanOf,
     useStore,
@@ -97,6 +100,10 @@ export default function JadwalPage() {
     const activeRooms = useMemo(
         () => s.rooms.filter((r) => r.active),
         [s.rooms],
+    );
+    const roomGroups = useMemo(
+        () => groupRoomsByLocation(activeRooms),
+        [activeRooms],
     );
     const [weekStart, setWeekStart] = useState(() =>
         currentWeekStart(now.date),
@@ -184,6 +191,9 @@ export default function JadwalPage() {
                 ...f,
                 agenda: '',
                 note: '',
+                actorName: s.me?.name ?? '',
+                actorDept: s.me?.dept ?? '',
+                priority: 'normal',
                 repeat: false,
                 until: addDays(f.date, 28),
             },
@@ -257,6 +267,9 @@ export default function JadwalPage() {
                         end,
                         agenda: '',
                         note: '',
+                        actorName: s.me?.name ?? '',
+                        actorDept: s.me?.dept ?? '',
+                        priority: 'normal',
                         repeat: false,
                         until: addDays(date, 28),
                     },
@@ -264,7 +277,7 @@ export default function JadwalPage() {
             });
             setDay(date);
         },
-        [roomId, s.ops.slots],
+        [roomId, s.ops.slots, s.me?.name, s.me?.dept],
     );
 
     const close = useCallback(() => setPanel(null), []);
@@ -317,7 +330,7 @@ export default function JadwalPage() {
                     setPanel({
                         mode: 'edit',
                         bookingId: b.id,
-                        draft: draftFromBooking(b),
+                        draft: draftFromBooking(b, s.me),
                     })
                 }
                 onCancelled={close}
@@ -405,7 +418,7 @@ export default function JadwalPage() {
                                 onClick={() => room && openNew(room.id)}
                                 className="ml-2"
                             >
-                                Pesan ruangan
+                                Jadwalkan ruang
                             </Button>
                         </>
                     }
@@ -417,24 +430,40 @@ export default function JadwalPage() {
                         <div
                             role="tablist"
                             aria-label="Pilih ruangan"
-                            className="flex flex-wrap gap-2"
+                            className="flex flex-wrap items-end gap-y-3"
                         >
-                            {activeRooms.map((r) => (
-                                <button
-                                    key={r.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={r.id === roomId}
-                                    onClick={() => setRoomId(r.id)}
+                            {roomGroups.map((g, gi) => (
+                                <div
+                                    key={g.location}
                                     className={cx(
-                                        'h-11 rounded-btn px-4 text-body font-semibold transition-[background-color,border-color,box-shadow]',
-                                        r.id === roomId
-                                            ? 'bg-navy text-white shadow-raise'
-                                            : 'border border-garis bg-white text-navy hover:border-abu/50',
+                                        'flex flex-col gap-1',
+                                        gi > 0 &&
+                                            'ml-3 border-l border-garis pl-3',
                                     )}
                                 >
-                                    {r.name}
-                                </button>
+                                    <span className="text-cap text-abu px-1 font-semibold">
+                                        {g.location}
+                                    </span>
+                                    <div className="flex flex-wrap gap-2">
+                                        {g.rooms.map((r) => (
+                                            <button
+                                                key={r.id}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={r.id === roomId}
+                                                onClick={() => setRoomId(r.id)}
+                                                className={cx(
+                                                    'h-11 rounded-btn px-4 text-body font-semibold transition-[background-color,border-color,box-shadow]',
+                                                    r.id === roomId
+                                                        ? 'bg-navy text-white shadow-raise'
+                                                        : 'border border-garis bg-white text-navy hover:border-abu/50',
+                                                )}
+                                            >
+                                                {r.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
                             ))}
                         </div>
                         <div className="mt-4 flex items-start gap-4">
@@ -446,9 +475,9 @@ export default function JadwalPage() {
                                                 size={16}
                                                 aria-hidden
                                             />
-                                            Klik kotak kosong untuk memesan,
-                                            atau tarik ke bawah untuk beberapa
-                                            slot.
+                                            Klik kotak kosong untuk
+                                            menjadwalkan, atau tarik ke bawah
+                                            untuk beberapa slot.
                                         </span>
                                         <span>
                                             <span className="text-navy font-semibold">
@@ -477,7 +506,7 @@ export default function JadwalPage() {
                                 />
                             </div>
                             {panelContent && (
-                                <SideColumn label="Panel pemesanan">
+                                <SideColumn label="Panel penjadwalan">
                                     {panelContent}
                                 </SideColumn>
                             )}
@@ -528,7 +557,7 @@ export default function JadwalPage() {
                     disabled={!room}
                     onClick={() => room && openNew(room.id, day)}
                 >
-                    Pesan
+                    Jadwalkan
                 </Button>
             </div>
             <div className="mb-3 grid grid-cols-[44px_1fr_44px] gap-2">
@@ -552,32 +581,31 @@ export default function JadwalPage() {
                 noRooms
             ) : (
                 <>
-                    <div
-                        role="tablist"
-                        aria-label="Pilih ruangan"
-                        className="mb-3 grid grid-cols-2 gap-2"
-                    >
-                        {activeRooms.map((r) => (
-                            <button
-                                key={r.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={r.id === roomId}
-                                onClick={() => {
-                                    setRoomId(r.id);
+                    <div className="mb-3">
+                        <Field label="Ruangan" htmlFor="mobile-room">
+                            <Select
+                                id="mobile-room"
+                                value={roomId}
+                                onChange={(e) => {
+                                    setRoomId(e.target.value);
                                     setPick(null);
                                     setPickErr('');
                                 }}
-                                className={cx(
-                                    'min-h-11 rounded-btn px-3 py-2 text-body font-semibold break-words',
-                                    r.id === roomId
-                                        ? 'bg-navy text-white shadow-raise'
-                                        : 'border border-garis bg-white text-navy',
-                                )}
                             >
-                                {r.name}
-                            </button>
-                        ))}
+                                {roomGroups.map((g) => (
+                                    <optgroup
+                                        key={g.location}
+                                        label={g.location}
+                                    >
+                                        {g.rooms.map((r) => (
+                                            <option key={r.id} value={r.id}>
+                                                {r.name}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                ))}
+                            </Select>
+                        </Field>
                     </div>
                     <div
                         role="tablist"
@@ -685,7 +713,7 @@ export default function JadwalPage() {
             )}
 
             {panelContent && (
-                <Sheet onClose={close} label="Panel pemesanan">
+                <Sheet onClose={close} label="Panel penjadwalan">
                     {panelContent}
                 </Sheet>
             )}
@@ -915,7 +943,7 @@ function WeekGrid({
                                             gridRow: line,
                                             gridColumn: ci + 2,
                                         }}
-                                        aria-label={`Pesan ${roomName}, ${fmtLong(c.date)}, ${fmtRange(sl.start, sl.end)}`}
+                                        aria-label={`Jadwalkan ${roomName}, ${fmtLong(c.date)}, ${fmtRange(sl.start, sl.end)}`}
                                         onMouseDown={(e) => {
                                             if (e.button !== 0) return;
                                             e.preventDefault();
@@ -941,7 +969,7 @@ function WeekGrid({
                                         {!dragging && (
                                             <span className="text-cap text-abu flex items-center gap-1 font-semibold opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
                                                 <Plus size={14} aria-hidden />
-                                                Pesan
+                                                Jadwalkan
                                             </span>
                                         )}
                                     </button>
@@ -953,7 +981,6 @@ function WeekGrid({
 
                 {cols.map((c, ci) =>
                     c.blocks.map(({ b, a, z }) => {
-                        const own = b.userId === s.me.id;
                         const last = rowLine[z] === lastRow;
                         return (
                             <div
@@ -971,7 +998,7 @@ function WeekGrid({
                                 <button
                                     type="button"
                                     onClick={() => onOpen(b.id)}
-                                    aria-label={`${b.agenda}, ${fmtRange(b.start, b.end)}, ${b.dept}${own ? ', pesanan Anda' : ''}. Lihat detail`}
+                                    aria-label={`${b.agenda}, ${fmtRange(b.start, b.end)}. Klik untuk melihat detail`}
                                     className={cx(
                                         'flex h-full w-full flex-col items-start rounded-block bg-navy px-2 py-1 text-left text-cap text-white transition-[background-color,box-shadow] duration-150 hover:bg-navy/90',
                                         (activeId === b.id ||
@@ -982,16 +1009,8 @@ function WeekGrid({
                                     <span className="font-semibold [overflow-wrap:anywhere]">
                                         {b.agenda}
                                     </span>
-                                    <span className="flex flex-wrap gap-x-1 text-white/80">
-                                        <span className="tabular-nums">
-                                            {fmtRange(b.start, b.end)}
-                                        </span>
-                                        <span>· {b.dept}</span>
-                                        {own && (
-                                            <span className="rounded-[4px] bg-white/15 px-1 text-white">
-                                                Anda
-                                            </span>
-                                        )}
+                                    <span className="text-white/80 tabular-nums">
+                                        {fmtRange(b.start, b.end)}
                                     </span>
                                 </button>
                             </div>
@@ -1015,7 +1034,7 @@ function WeekGrid({
                             {sel.z > sel.a && (
                                 <span className="text-abu">
                                     {dragging
-                                        ? 'Lepas untuk memesan'
+                                        ? 'Lepas untuk menjadwalkan'
                                         : 'Dipilih'}
                                 </span>
                             )}
@@ -1103,7 +1122,6 @@ function DayList({
                             </li>
                         );
                     if (it.k === 'booking') {
-                        const own = it.b.userId === s.me.id;
                         return (
                             <li key={it.b.id} className={cx('p-1', edge)}>
                                 <button
@@ -1117,16 +1135,8 @@ function DayList({
                                     <span className="text-body font-semibold [overflow-wrap:anywhere]">
                                         {it.b.agenda}
                                     </span>
-                                    <span className="text-cap flex flex-wrap gap-x-1 text-white/80">
-                                        <span className="tabular-nums">
-                                            {fmtRange(it.b.start, it.b.end)}
-                                        </span>
-                                        <span>· {it.b.dept}</span>
-                                        {own && (
-                                            <span className="rounded-[4px] bg-white/15 px-1 text-white">
-                                                Anda
-                                            </span>
-                                        )}
+                                    <span className="text-cap text-white/80 tabular-nums">
+                                        {fmtRange(it.b.start, it.b.end)}
                                     </span>
                                 </button>
                             </li>
@@ -1222,9 +1232,8 @@ function ChangeHistory({
             ) : (
                 <ul className="divide-garis divide-y">
                     {entries.map((h) => {
-                        const actor = s.userOf(h.actorId);
-                        const by = `${actor?.name ?? 'Pengguna'} (${actor?.dept ?? '-'})`;
-                        if (h.action === 'dibatalkan')
+                        const by = `${h.actor.name} (${h.actor.dept})`;
+                        if (h.action === 'dibatalkan' || h.action === 'ditimpa')
                             return (
                                 <li
                                     key={h.id}
@@ -1245,13 +1254,25 @@ function ChangeHistory({
                                             · {h.snap.dept}
                                         </p>
                                         <p className="text-cap text-abu">
-                                            Dibatalkan oleh {by} ·{' '}
-                                            {fmtStamp(h.at)}
+                                            {h.action === 'ditimpa'
+                                                ? 'Ditimpa'
+                                                : 'Dibatalkan'}{' '}
+                                            oleh {by} · {fmtStamp(h.at)}
                                             {h.reason &&
                                                 ` · Alasan: ${h.reason}`}
                                         </p>
                                     </div>
-                                    <StatusLabel tone="err">Batal</StatusLabel>
+                                    <StatusLabel
+                                        tone={
+                                            h.action === 'ditimpa'
+                                                ? 'wait'
+                                                : 'err'
+                                        }
+                                    >
+                                        {h.action === 'ditimpa'
+                                            ? 'Ditimpa'
+                                            : 'Batal'}
+                                    </StatusLabel>
                                 </li>
                             );
                         const changes = h.prev

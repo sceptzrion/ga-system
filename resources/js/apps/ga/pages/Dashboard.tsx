@@ -5,6 +5,7 @@ import {
     CalendarPlus,
     Car,
     ClipboardList,
+    Lock,
 } from 'lucide-react';
 import {
     Button,
@@ -15,23 +16,16 @@ import {
     StatusLabel,
     type Tone,
 } from '../components/ui';
+import { can } from '../lib/access';
 import { useIsDesktop, useNow } from '../lib/hooks';
 import {
+    groupRoomsByLocation,
     isEnded,
     isOperationalDay,
     useStore,
     type Booking,
 } from '../lib/store';
-import {
-    DAY_SHORT,
-    fmtLong,
-    fmtRange,
-    fmtT,
-    fromMin,
-    parseIso,
-    toMin,
-    weekdayOf,
-} from '../lib/time';
+import { fmtLong, fmtRange, fmtT, fromMin, toMin } from '../lib/time';
 
 export default function Dashboard() {
     const s = useStore();
@@ -47,6 +41,9 @@ export default function Dashboard() {
                 ? 'Selamat sore'
                 : 'Selamat malam';
 
+    const showAtk = can(s.role, 'atk');
+    const showBarang = can(s.role, 'barang');
+
     const actions = (
         <div
             className={cx(
@@ -58,23 +55,33 @@ export default function Dashboard() {
                 variant="primary"
                 icon={CalendarPlus}
                 onClick={() => s.navigate('/ruang-rapat', { openNew: true })}
-                className={cx(!isDesktop && 'col-span-2')}
+                className={cx(
+                    !isDesktop && !showAtk && !showBarang && 'col-span-1',
+                    !isDesktop && (showAtk || showBarang) && 'col-span-2',
+                )}
             >
-                Pesan ruangan
-            </Button>
-            <Button icon={Car} onClick={() => s.navigate('/mobil')}>
-                Ajukan mobil
-            </Button>
-            <Button icon={ClipboardList} onClick={() => s.navigate('/atk')}>
-                Minta ATK
+                Jadwalkan ruang
             </Button>
             <Button
-                icon={ArrowLeftRight}
-                onClick={() => s.navigate('/barang')}
-                className={cx(!isDesktop && 'col-span-2')}
+                icon={s.role === 'tamu' ? Lock : Car}
+                onClick={() => s.navigate('/mobil')}
             >
-                Catat barang
+                Ajukan mobil
             </Button>
+            {showAtk && (
+                <Button icon={ClipboardList} onClick={() => s.navigate('/atk')}>
+                    Minta ATK
+                </Button>
+            )}
+            {showBarang && (
+                <Button
+                    icon={ArrowLeftRight}
+                    onClick={() => s.navigate('/barang')}
+                    className={cx(!isDesktop && 'col-span-2')}
+                >
+                    Catat barang
+                </Button>
+            )}
         </div>
     );
 
@@ -82,14 +89,14 @@ export default function Dashboard() {
         <div>
             <div className="mb-5">
                 <h1 className="text-page font-bold">
-                    {greet}, {s.me.name.split(' ')[0]}
+                    {s.me ? `${greet}, ${s.me.name.split(' ')[0]}` : greet}
                 </h1>
                 <p className="text-body text-abu mt-1">{fmtLong(now.date)}</p>
             </div>
             {actions}
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <RoomsNow />
-                <MyRequests />
+                <TodaySchedule />
             </div>
         </div>
     );
@@ -99,6 +106,7 @@ function RoomsNow() {
     const s = useStore();
     const now = useNow();
     const rooms = s.rooms.filter((r) => r.active);
+    const roomGroups = groupRoomsByLocation(rooms);
     const slots = s.ops.slots;
     const dayEnd = slots.length ? toMin(slots[slots.length - 1].end) : 0;
     const opDay = isOperationalDay(s.ops, now.date);
@@ -142,7 +150,7 @@ function RoomsNow() {
                 tone: 'neutral',
                 label: 'Terisi',
                 text: `sampai ${fmtT(end)}`,
-                sub: `${cur.agenda} · ${cur.dept}`,
+                sub: cur.agenda,
                 free: false,
             };
         }
@@ -191,127 +199,140 @@ function RoomsNow() {
                     title="Belum ada ruangan aktif"
                 />
             ) : (
-                <ul className="divide-garis divide-y">
-                    {rooms.map((r) => {
-                        const st = statusOf(r.id);
-                        return (
-                            <li
-                                key={r.id}
-                                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
-                            >
-                                <div className="min-w-35 flex-1">
-                                    <p className="font-semibold">{r.name}</p>
-                                    <p className="text-cap text-abu">
-                                        {r.location}
-                                    </p>
-                                </div>
-                                <div className="min-w-0 flex-2">
-                                    <p className="flex flex-wrap items-center gap-2">
-                                        <StatusLabel tone={st.tone}>
-                                            {st.label}
-                                        </StatusLabel>
-                                        <span className="font-semibold">
-                                            {st.text}
-                                        </span>
-                                    </p>
-                                    {st.sub && (
-                                        <p className="text-cap text-abu mt-1">
-                                            {st.sub}
-                                        </p>
-                                    )}
-                                </div>
-                                {st.free ? (
-                                    <Button
-                                        onClick={() =>
-                                            s.navigate('/ruang-rapat', {
-                                                roomId: r.id,
-                                                openNew: true,
-                                            })
-                                        }
-                                    >
-                                        Pesan
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        variant="ghost"
-                                        onClick={() =>
-                                            s.navigate('/ruang-rapat', {
-                                                roomId: r.id,
-                                            })
-                                        }
-                                    >
-                                        Lihat
-                                    </Button>
+                <div>
+                    {roomGroups.map((g, gi) => (
+                        <div key={g.location}>
+                            <p
+                                className={cx(
+                                    'bg-latar px-5 py-1.5 text-cap font-semibold text-abu',
+                                    gi > 0 && 'border-t border-garis',
+                                    'border-b border-garis',
                                 )}
-                            </li>
-                        );
-                    })}
-                </ul>
+                            >
+                                {g.location}
+                            </p>
+                            <ul className="divide-garis divide-y">
+                                {g.rooms.map((r) => {
+                                    const st = statusOf(r.id);
+                                    return (
+                                        <li
+                                            key={r.id}
+                                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+                                        >
+                                            <div className="min-w-35 flex-1">
+                                                <p className="font-semibold">
+                                                    {r.name}
+                                                </p>
+                                            </div>
+                                            <div className="min-w-0 flex-2">
+                                                <p className="flex flex-wrap items-center gap-2">
+                                                    <StatusLabel tone={st.tone}>
+                                                        {st.label}
+                                                    </StatusLabel>
+                                                    <span className="font-semibold">
+                                                        {st.text}
+                                                    </span>
+                                                </p>
+                                                {st.sub && (
+                                                    <p className="text-cap text-abu mt-1">
+                                                        {st.sub}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            {st.free ? (
+                                                <Button
+                                                    onClick={() =>
+                                                        s.navigate(
+                                                            '/ruang-rapat',
+                                                            {
+                                                                roomId: r.id,
+                                                                openNew: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    Jadwalkan
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    variant="ghost"
+                                                    onClick={() =>
+                                                        s.navigate(
+                                                            '/ruang-rapat',
+                                                            {
+                                                                roomId: r.id,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    Lihat
+                                                </Button>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    ))}
+                </div>
             )}
         </Card>
     );
 }
 
-function MyRequests() {
+function TodaySchedule() {
     const s = useStore();
     const now = useNow();
-    const mine = s.bookings
-        .filter(
-            (b) =>
-                b.userId === s.me.id &&
-                b.status === 'terjadwal' &&
-                !isEnded(b, now),
-        )
-        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-    const shown = mine.slice(0, 5);
+    const today = s.bookings
+        .filter((b) => b.date === now.date && b.status === 'terjadwal')
+        .sort((a, b) => toMin(a.start) - toMin(b.start));
 
-    const item = (b: Booking) => {
-        const d = parseIso(b.date);
-        return (
-            <li key={b.id}>
-                <button
-                    type="button"
-                    onClick={() =>
-                        s.navigate('/ruang-rapat', { bookingId: b.id })
-                    }
-                    className="hover:bg-latar flex w-full items-center gap-4 px-5 py-3 text-left transition-colors"
-                >
-                    <span className="rounded-btn border-garis bg-latar flex h-12 w-12 shrink-0 flex-col items-center justify-center border leading-tight">
-                        <span className="text-cap text-abu">
-                            {DAY_SHORT[weekdayOf(b.date)]}
-                        </span>
-                        <span className="text-body font-bold">
-                            {d.getDate()}
-                        </span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block font-semibold wrap-break-word">
-                            {b.agenda}
-                        </span>
-                        <span className="text-cap text-abu block">
-                            {s.roomName(b.roomId)} ·{' '}
-                            <span className="tabular-nums">
-                                {fmtRange(b.start, b.end)}
-                            </span>
-                        </span>
-                    </span>
-                    <StatusLabel tone="ok">Terjadwal</StatusLabel>
-                </button>
-            </li>
-        );
+    const badge = (b: Booking) => {
+        if (isEnded(b, now))
+            return <StatusLabel tone="neutral">Selesai</StatusLabel>;
+        if (toMin(b.start) <= now.min && now.min < toMin(b.end))
+            return <StatusLabel tone="wait">Berlangsung</StatusLabel>;
+        return <StatusLabel tone="ok">Terjadwal</StatusLabel>;
     };
+
+    const item = (b: Booking) => (
+        <li key={b.id}>
+            <button
+                type="button"
+                onClick={() => s.navigate('/ruang-rapat', { bookingId: b.id })}
+                className="hover:bg-latar flex w-full items-center gap-4 px-5 py-3 text-left transition-colors"
+            >
+                <span className="min-w-0 flex-1">
+                    <span className="block font-semibold wrap-break-word">
+                        {b.agenda}
+                    </span>
+                    <span className="text-cap text-abu block">
+                        {s.roomName(b.roomId)} ·{' '}
+                        <span className="tabular-nums">
+                            {fmtRange(b.start, b.end)}
+                        </span>
+                    </span>
+                </span>
+                {badge(b)}
+            </button>
+        </li>
+    );
 
     return (
         <Card>
             <CardHeader
-                title="Pengajuan saya"
-                desc="Pesanan ruang rapat yang akan datang"
+                title="Jadwal hari ini"
+                desc={
+                    today.length > 0
+                        ? `${today.length} rapat terjadwal hari ini`
+                        : 'Semua ruang rapat'
+                }
             />
-            {mine.length === 0 ? (
+            {today.length === 0 ? (
                 <EmptyState
                     icon={CalendarDays}
-                    title="Belum ada pengajuan"
-                    desc="Pesanan ruang rapat Anda akan tampil di sini."
+                    title="Belum ada jadwal hari ini"
+                    desc="Semua ruang rapat masih kosong hari ini."
                     action={
                         <Button
                             variant="primary"
@@ -320,25 +341,13 @@ function MyRequests() {
                                 s.navigate('/ruang-rapat', { openNew: true })
                             }
                         >
-                            Pesan ruangan
+                            Jadwalkan ruang
                         </Button>
                     }
                 />
             ) : (
-                <>
-                    <ul className="divide-garis divide-y">{shown.map(item)}</ul>
-                    {mine.length > shown.length && (
-                        <p className="border-garis text-cap text-abu border-t px-5 py-3">
-                            dan {mine.length - shown.length} pesanan lain di
-                            jadwal.
-                        </p>
-                    )}
-                </>
+                <ul className="divide-garis divide-y">{today.map(item)}</ul>
             )}
-            <p className="border-garis text-cap text-abu border-t px-5 py-3">
-                Pengajuan mobil dan ATK akan tampil di sini setelah modulnya
-                tersedia.
-            </p>
         </Card>
     );
 }

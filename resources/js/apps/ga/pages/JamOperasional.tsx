@@ -122,7 +122,7 @@ export default function JamOperasionalPage() {
             <Card className="mb-4">
                 <CardHeader
                     title="Hari aktif"
-                    desc="Hanya hari aktif yang bisa dipesan."
+                    desc="Hanya hari aktif yang bisa dijadwalkan."
                 />
                 <div className="px-5 py-4">
                     <div
@@ -282,11 +282,10 @@ export default function JamOperasionalPage() {
                 <Message
                     tone="wait"
                     className="mb-4"
-                    title={`${hidden.length} pemesanan mendatang tidak akan tampil di tabel`}
+                    title={`${hidden.length} jadwal mendatang tidak akan tampil di tabel`}
                 >
-                    Pemesanan tersebut berada di luar hari atau slot baru.
-                    Datanya tetap tercatat dan bisa dikelola di Kelola
-                    Pemesanan.
+                    Jadwal tersebut berada di luar hari atau slot baru. Datanya
+                    tetap tercatat dan bisa dikelola di Kelola Jadwal.
                 </Message>
             )}
 

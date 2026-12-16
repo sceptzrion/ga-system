@@ -17,16 +17,35 @@ import {
     toMin,
     weekdayOf,
 } from './time';
+import {
+    resolveConflicts,
+    type ConflictDecision,
+    type Priority,
+} from './priority';
 
 // ---------- Types ----------
 
-export type Role = 'karyawan' | 'ga';
+/** tamu = tanpa login. karyawan dan ga = memakai akun. */
+export type Role = 'tamu' | 'karyawan' | 'ga';
+export type AccountRole = Exclude<Role, 'tamu'>;
+
+/** Identitas pencatat/pengubah/pembatal. Diisi manual tanpa verifikasi akun, menyerupai kertas. */
+export interface Actor {
+    name: string;
+    dept: string;
+}
+
+export interface Department {
+    id: string;
+    name: string;
+    active: boolean;
+}
 
 export interface User {
     id: string;
     name: string;
     dept: string;
-    role: Role;
+    role: AccountRole;
     active: boolean;
 }
 
@@ -48,14 +67,19 @@ export interface Booking {
     end: string;
     agenda: string;
     note: string;
-    userId: string;
+    /** Nama pencatat (diketik, bukan relasi akun). */
+    bookerName: string;
+    /** Divisi pencatat (dari Data Master Divisi). */
     dept: string;
+    priority: Priority;
     status: 'terjadwal' | 'batal';
     seriesId?: string;
     createdAt: number;
     cancelReason?: string;
-    cancelledBy?: string;
+    cancelledBy?: Actor;
     cancelledAt?: number;
+    /** Diisi bila pesanan batal karena ditimpa pesanan lain (id pesanan penimpa). */
+    overriddenBy?: string;
 }
 
 export interface Slot {
@@ -74,15 +98,15 @@ export interface Snap {
     start: string;
     end: string;
     agenda: string;
-    userId: string;
+    bookerName: string;
     dept: string;
 }
 
 export interface HistoryEntry {
     id: string;
     at: number;
-    actorId: string;
-    action: 'dibuat' | 'diubah' | 'dibatalkan';
+    actor: Actor;
+    action: 'dibuat' | 'diubah' | 'dibatalkan' | 'ditimpa';
     bookingId: string;
     seriesId?: string;
     count?: number;
@@ -94,9 +118,12 @@ export interface HistoryEntry {
 export type NewBooking = Pick<
     Booking,
     'roomId' | 'date' | 'start' | 'end' | 'agenda' | 'note'
->;
+> & { priority?: Priority };
 export type BookingPatch = Partial<
-    Pick<Booking, 'roomId' | 'date' | 'start' | 'end' | 'agenda' | 'note'>
+    Pick<
+        Booking,
+        'roomId' | 'date' | 'start' | 'end' | 'agenda' | 'note' | 'priority'
+    >
 >;
 export type RoomInput = Omit<Room, 'id' | 'active'> & { id?: string };
 export type UserInput = Omit<User, 'id' | 'active'> & { id?: string };
@@ -116,7 +143,8 @@ export interface Intent {
 
 // ---------- Constants ----------
 
-export const DEPARTMENTS = [
+/** Isi awal Data Master > Divisi. Daftar resmi perlu divalidasi ke GA. */
+export const DEFAULT_DEPARTMENTS = [
     'HRGA',
     'PPIC',
     'PUD',
@@ -147,8 +175,8 @@ export const DEFAULT_OPS: OpsSettings = {
     slots: DEFAULT_SLOTS,
 };
 
-/** Prototype personas used by the role switch in the account menu. */
-export const PERSONA: Record<Role, string> = {
+/** Akun contoh untuk peran yang butuh login (pengalih peran prototipe). Tamu tidak punya akun. */
+export const PERSONA: Record<AccountRole, string> = {
     karyawan: 'u-andi',
     ga: 'u-dewi',
 };
@@ -288,7 +316,7 @@ export const snapOf = (b: Booking): Snap => ({
     start: b.start,
     end: b.end,
     agenda: b.agenda,
-    userId: b.userId,
+    bookerName: b.bookerName,
     dept: b.dept,
 });
 
@@ -326,6 +354,7 @@ export function describeChange(
 
 interface Db {
     users: User[];
+    departments: Department[];
     rooms: Room[];
     bookings: Booking[];
     history: HistoryEntry[];
@@ -406,11 +435,16 @@ function buildSeed(): Db {
         },
     ];
     const deptOf = (id: string) => users.find((u) => u.id === id)!.dept;
+    const nameOf = (id: string) => users.find((u) => u.id === id)!.name;
+    const actorOf = (id: string): Actor => ({
+        name: nameOf(id),
+        dept: deptOf(id),
+    });
     const rooms: Room[] = [
         {
             id: 'r-besar',
             name: 'Meeting Besar',
-            location: 'Office depan',
+            location: 'Office 1',
             plant: '',
             capacity: null,
             facilities: [],
@@ -419,7 +453,7 @@ function buildSeed(): Db {
         {
             id: 'r-kecil',
             name: 'Meeting Kecil',
-            location: 'Office depan',
+            location: 'Office 1',
             plant: '',
             capacity: null,
             facilities: [],
@@ -428,16 +462,34 @@ function buildSeed(): Db {
         {
             id: 'r-quality',
             name: 'Meeting Quality',
-            location: 'Office 2',
+            location: 'Quality',
             plant: '',
             capacity: null,
             facilities: [],
             active: true,
         },
         {
-            id: 'r-training',
-            name: 'Training 123',
-            location: 'Office 2',
+            id: 'r-training-1',
+            name: 'Training 1',
+            location: 'Training',
+            plant: '',
+            capacity: null,
+            facilities: [],
+            active: true,
+        },
+        {
+            id: 'r-training-2',
+            name: 'Training 2',
+            location: 'Training',
+            plant: '',
+            capacity: null,
+            facilities: [],
+            active: true,
+        },
+        {
+            id: 'r-training-3',
+            name: 'Training 3',
+            location: 'Training',
             plant: '',
             capacity: null,
             facilities: [],
@@ -468,8 +520,9 @@ function buildSeed(): Db {
             end,
             agenda,
             note: '',
-            userId,
+            bookerName: nameOf(userId),
             dept: deptOf(userId),
+            priority: 'normal',
             status: 'terjadwal',
             createdAt: hoursAgo(72 + n),
             ...extra,
@@ -550,7 +603,7 @@ function buildSeed(): Db {
         'u-hendra',
         {
             status: 'batal',
-            cancelledBy: 'u-hendra',
+            cancelledBy: actorOf('u-hendra'),
             cancelledAt: hoursAgo(20),
             cancelReason: 'Jadwal tamu dari FJJ mundur.',
         },
@@ -654,26 +707,26 @@ function buildSeed(): Db {
         'u-rina',
     );
 
-    // Training 123
+    // Training 1, 2, 3
     add(
-        'r-training',
+        'r-training-1',
         day(0, 2),
         '13:00',
         '16:00',
         'Training K3 karyawan baru',
         'u-dewi',
     );
-    add('r-training', day(0, 4), '08:15', '11:50', 'Training SPC', 'u-rina');
+    add('r-training-2', day(0, 4), '08:15', '11:50', 'Training SPC', 'u-rina');
     add(
-        'r-training',
+        'r-training-3',
         day(0, 6),
         '08:15',
         '11:15',
         'Training forklift',
         'u-yoga',
     );
-    add('r-training', day(-1, 3), '08:15', '11:50', 'Training 5S', 'u-dewi');
-    add('r-training', day(1, 1), '13:00', '16:00', 'Training APAR', 'u-dewi');
+    add('r-training-1', day(-1, 3), '08:15', '11:50', 'Training 5S', 'u-dewi');
+    add('r-training-2', day(1, 1), '13:00', '16:00', 'Training APAR', 'u-dewi');
 
     const h = (entry: Omit<HistoryEntry, 'id'>): HistoryEntry => ({
         id: uid('h'),
@@ -682,7 +735,7 @@ function buildSeed(): Db {
     const history: HistoryEntry[] = [
         h({
             at: hoursAgo(400),
-            actorId: 'u-andi',
+            actor: actorOf('u-andi'),
             action: 'dibuat',
             bookingId: ppic[0].id,
             seriesId: 's-ppic',
@@ -691,7 +744,7 @@ function buildSeed(): Db {
         }),
         h({
             at: hoursAgo(398),
-            actorId: 'u-bagus',
+            actor: actorOf('u-bagus'),
             action: 'dibuat',
             bookingId: pud[0].id,
             seriesId: 's-pud',
@@ -700,7 +753,7 @@ function buildSeed(): Db {
         }),
         h({
             at: hoursAgo(396),
-            actorId: 'u-dewi',
+            actor: actorOf('u-dewi'),
             action: 'dibuat',
             bookingId: hrtv[0].id,
             seriesId: 's-hrtv',
@@ -709,7 +762,7 @@ function buildSeed(): Db {
         }),
         h({
             at: hoursAgo(390),
-            actorId: 'u-yoga',
+            actor: actorOf('u-yoga'),
             action: 'dibuat',
             bookingId: prod[0].id,
             seriesId: 's-prod',
@@ -718,14 +771,14 @@ function buildSeed(): Db {
         }),
         h({
             at: hoursAgo(50),
-            actorId: 'u-bagus',
+            actor: actorOf('u-bagus'),
             action: 'dibuat',
             bookingId: koord.id,
             snap: { ...snapOf(koord), start: '13:00', end: '14:00' },
         }),
         h({
             at: hoursAgo(26),
-            actorId: 'u-bagus',
+            actor: actorOf('u-bagus'),
             action: 'diubah',
             bookingId: koord.id,
             snap: snapOf(koord),
@@ -733,14 +786,14 @@ function buildSeed(): Db {
         }),
         h({
             at: hoursAgo(60),
-            actorId: 'u-hendra',
+            actor: actorOf('u-hendra'),
             action: 'dibuat',
             bookingId: vtovBatal.id,
             snap: snapOf(vtovBatal),
         }),
         h({
             at: hoursAgo(20),
-            actorId: 'u-hendra',
+            actor: actorOf('u-hendra'),
             action: 'dibatalkan',
             bookingId: vtovBatal.id,
             snap: snapOf(vtovBatal),
@@ -748,14 +801,21 @@ function buildSeed(): Db {
         }),
     ];
 
-    return { users, rooms, bookings, history, ops: DEFAULT_OPS };
+    const departments: Department[] = DEFAULT_DEPARTMENTS.map((name, i) => ({
+        id: `d${i + 1}`,
+        name,
+        active: true,
+    }));
+
+    return { users, departments, rooms, bookings, history, ops: DEFAULT_OPS };
 }
 
 // ---------- Store ----------
 
 interface Store extends Db {
     role: Role;
-    me: User;
+    /** Akun yang sedang masuk; null bila mode tanpa login (tamu). */
+    me: User | null;
     route: string;
     intent: Intent | null;
     toasts: Toast[];
@@ -766,14 +826,26 @@ interface Store extends Db {
     dismissToast: (id: number) => void;
     roomName: (id: string) => string;
     userOf: (id: string) => User | undefined;
-    createBookings: (items: NewBooking[]) => string[];
-    updateBooking: (id: string, patch: BookingPatch) => void;
-    cancelBookings: (ids: string[], reason?: string) => void;
+    /** Nama divisi yang aktif, untuk pilihan di form. */
+    deptNames: string[];
+    /** Cek bentrok sekaligus evaluasi aturan prioritas (lihat lib/priority.ts). */
+    decide: (
+        item: Pick<Booking, 'roomId' | 'date' | 'start' | 'end'> & {
+            priority?: Priority;
+        },
+        exclude?: string[],
+    ) => ConflictDecision & { conflicts: Booking[] };
+    createBookings: (items: NewBooking[], actor: Actor) => string[];
+    updateBooking: (id: string, patch: BookingPatch, actor: Actor) => boolean;
+    cancelBookings: (ids: string[], actor: Actor, reason?: string) => void;
     saveRoom: (input: RoomInput) => void;
     setRoomActive: (id: string, active: boolean) => void;
     deleteRoom: (id: string) => void;
     saveUser: (input: UserInput) => void;
     setUserActive: (id: string, active: boolean) => void;
+    saveDepartment: (name: string, id?: string) => void;
+    setDepartmentActive: (id: string, active: boolean) => void;
+    deleteDepartment: (id: string) => void;
     setOps: (ops: OpsSettings) => void;
 }
 
@@ -788,15 +860,20 @@ const readPath = () => {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
     const [db, setDb] = useState<Db>(buildSeed);
-    const [role, setRoleState] = useState<Role>('karyawan');
+    const [role, setRoleState] = useState<Role>('tamu');
     const [route, setRoute] = useState(readPath);
     const [intent, setIntent] = useState<Intent | null>(null);
     const [toasts, setToasts] = useState<Toast[]>([]);
     const toastSeq = useRef(0);
 
-    const me = db.users.find((u) => u.id === PERSONA[role])!;
-    const meRef = useRef(me);
-    meRef.current = me;
+    const me =
+        role === 'tamu'
+            ? null
+            : (db.users.find((u) => u.id === PERSONA[role]) ?? null);
+    const dbRef = useRef(db);
+    dbRef.current = db;
+    const roleRef = useRef(role);
+    roleRef.current = role;
 
     useEffect(() => {
         const onPop = () => setRoute(readPath());
@@ -825,96 +902,194 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         [dismissToast],
     );
 
-    const createBookings = useCallback((items: NewBooking[]) => {
-        const actor = meRef.current;
-        const seriesId = items.length > 1 ? uid('s') : undefined;
-        const at = Date.now();
-        const created: Booking[] = items.map((it) => ({
-            ...it,
-            id: uid('b'),
-            userId: actor.id,
-            dept: actor.dept,
-            status: 'terjadwal',
-            createdAt: at,
-            seriesId,
-        }));
-        const entry: HistoryEntry = {
+    const decide = useCallback(
+        (
+            item: Pick<Booking, 'roomId' | 'date' | 'start' | 'end'> & {
+                priority?: Priority;
+            },
+            exclude: string[] = [],
+        ) => {
+            const conflicts = conflictsFor(
+                dbRef.current.bookings,
+                item.roomId,
+                item.date,
+                item.start,
+                item.end,
+                exclude,
+            );
+            return {
+                conflicts,
+                ...resolveConflicts(
+                    {
+                        priority: item.priority ?? 'normal',
+                        role: roleRef.current,
+                    },
+                    conflicts,
+                ),
+            };
+        },
+        [],
+    );
+
+    const overridePlan = (
+        overrides: Booking[],
+        by: Booking,
+        actor: Actor,
+        at: number,
+    ) => {
+        const ids = new Set(overrides.map((o) => o.id));
+        const entries: HistoryEntry[] = overrides.map((o) => ({
             id: uid('h'),
             at,
-            actorId: actor.id,
-            action: 'dibuat',
-            bookingId: created[0].id,
-            seriesId,
-            count: created.length,
-            snap: snapOf(created[0]),
-        };
-        setDb((d) => ({
-            ...d,
-            bookings: [...d.bookings, ...created],
-            history: [...d.history, entry],
+            actor,
+            action: 'ditimpa',
+            bookingId: o.id,
+            snap: snapOf(o),
+            reason: `Ditimpa oleh "${by.agenda}" (${by.bookerName}, ${by.dept}).`,
         }));
-        return created.map((c) => c.id);
-    }, []);
+        const mark = (b: Booking): Booking =>
+            ids.has(b.id)
+                ? {
+                      ...b,
+                      status: 'batal',
+                      cancelReason: `Ditimpa oleh "${by.agenda}".`,
+                      cancelledBy: actor,
+                      cancelledAt: at,
+                      overriddenBy: by.id,
+                  }
+                : b;
+        return { entries, mark };
+    };
 
-    const updateBooking = useCallback((id: string, patch: BookingPatch) => {
-        const actor = meRef.current;
-        const at = Date.now();
-        const hid = uid('h');
-        setDb((d) => {
-            const b = d.bookings.find((x) => x.id === id);
-            if (!b) return d;
-            const nb = { ...b, ...patch };
-            const entry: HistoryEntry = {
-                id: hid,
+    const createBookings = useCallback(
+        (items: NewBooking[], actor: Actor) => {
+            const cleanActor: Actor = {
+                name: actor.name.trim().replace(/\s+/g, ' '),
+                dept: actor.dept.trim(),
+            };
+            const seriesId = items.length > 1 ? uid('s') : undefined;
+            const at = Date.now();
+            const created: Booking[] = [];
+            const entries: HistoryEntry[] = [];
+            const marks: ((b: Booking) => Booking)[] = [];
+            for (const it of items) {
+                const d = decide(it);
+                if (!d.allowed) return [];
+                const b: Booking = {
+                    ...it,
+                    priority: it.priority ?? 'normal',
+                    id: uid('b'),
+                    bookerName: cleanActor.name,
+                    dept: cleanActor.dept,
+                    status: 'terjadwal',
+                    createdAt: at,
+                    seriesId,
+                };
+                created.push(b);
+                if (d.overrides.length) {
+                    const o = overridePlan(d.overrides, b, cleanActor, at);
+                    entries.push(...o.entries);
+                    marks.push(o.mark);
+                }
+            }
+            if (created.length === 0) return [];
+            entries.unshift({
+                id: uid('h'),
                 at,
-                actorId: actor.id,
+                actor: cleanActor,
+                action: 'dibuat',
+                bookingId: created[0].id,
+                seriesId,
+                count: created.length,
+                snap: snapOf(created[0]),
+            });
+            setDb((d) => ({
+                ...d,
+                bookings: [
+                    ...d.bookings.map((b) => marks.reduce((x, m) => m(x), b)),
+                    ...created,
+                ],
+                history: [...d.history, ...entries],
+            }));
+            return created.map((c) => c.id);
+        },
+        [decide],
+    );
+
+    const updateBooking = useCallback(
+        (id: string, patch: BookingPatch, actor: Actor) => {
+            const cleanActor: Actor = {
+                name: actor.name.trim().replace(/\s+/g, ' '),
+                dept: actor.dept.trim(),
+            };
+            const b = dbRef.current.bookings.find((x) => x.id === id);
+            if (!b) return false;
+            const nb: Booking = { ...b, ...patch };
+            const d = decide(nb, [id]);
+            if (!d.allowed) return false;
+            const at = Date.now();
+            const entry: HistoryEntry = {
+                id: uid('h'),
+                at,
+                actor: cleanActor,
                 action: 'diubah',
                 bookingId: id,
                 snap: snapOf(nb),
                 prev: snapOf(b),
             };
-            return {
-                ...d,
-                bookings: d.bookings.map((x) => (x.id === id ? nb : x)),
-                history: [...d.history, entry],
-            };
-        });
-    }, []);
-
-    const cancelBookings = useCallback((ids: string[], reason?: string) => {
-        const actor = meRef.current;
-        const at = Date.now();
-        const set = new Set(ids);
-        const clean = reason?.trim() || undefined;
-        setDb((d) => {
-            const entries: HistoryEntry[] = d.bookings
-                .filter((b) => set.has(b.id) && b.status === 'terjadwal')
-                .map((b) => ({
-                    id: `h-${b.id}-${at}`,
-                    at,
-                    actorId: actor.id,
-                    action: 'dibatalkan',
-                    bookingId: b.id,
-                    snap: snapOf(b),
-                    reason: clean,
-                }));
-            return {
-                ...d,
-                bookings: d.bookings.map((b) =>
-                    set.has(b.id) && b.status === 'terjadwal'
-                        ? {
-                              ...b,
-                              status: 'batal',
-                              cancelReason: clean,
-                              cancelledBy: actor.id,
-                              cancelledAt: at,
-                          }
-                        : b,
+            const o = overridePlan(d.overrides, nb, cleanActor, at);
+            setDb((cur) => ({
+                ...cur,
+                bookings: cur.bookings.map((x) =>
+                    x.id === id ? nb : o.mark(x),
                 ),
-                history: [...d.history, ...entries],
+                history: [...cur.history, entry, ...o.entries],
+            }));
+            return true;
+        },
+        [decide],
+    );
+
+    const cancelBookings = useCallback(
+        (ids: string[], actor: Actor, reason?: string) => {
+            const cleanActor: Actor = {
+                name: actor.name.trim().replace(/\s+/g, ' '),
+                dept: actor.dept.trim(),
             };
-        });
-    }, []);
+            const at = Date.now();
+            const set = new Set(ids);
+            const clean = reason?.trim() || undefined;
+            setDb((d) => {
+                const entries: HistoryEntry[] = d.bookings
+                    .filter((b) => set.has(b.id) && b.status === 'terjadwal')
+                    .map((b) => ({
+                        id: `h-${b.id}-${at}`,
+                        at,
+                        actor: cleanActor,
+                        action: 'dibatalkan',
+                        bookingId: b.id,
+                        snap: snapOf(b),
+                        reason: clean,
+                    }));
+                return {
+                    ...d,
+                    bookings: d.bookings.map((b) =>
+                        set.has(b.id) && b.status === 'terjadwal'
+                            ? {
+                                  ...b,
+                                  status: 'batal',
+                                  cancelReason: clean,
+                                  cancelledBy: cleanActor,
+                                  cancelledAt: at,
+                              }
+                            : b,
+                    ),
+                    history: [...d.history, ...entries],
+                };
+            });
+        },
+        [],
+    );
 
     const saveRoom = useCallback((input: RoomInput) => {
         setDb((d) => {
@@ -961,9 +1136,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             users: d.users.map((u) => (u.id === id ? { ...u, active } : u)),
         }));
     }, []);
+    const saveDepartment = useCallback((name: string, id?: string) => {
+        setDb((d) => {
+            if (id) {
+                const prev = d.departments.find((x) => x.id === id);
+                if (!prev) return d;
+                const oldName = prev.name;
+                return {
+                    ...d,
+                    departments: d.departments.map((x) =>
+                        x.id === id ? { ...x, name } : x,
+                    ),
+                    // Ikut perbarui nama divisi pada data existing agar konsisten di filter & laporan.
+                    users: d.users.map((u) =>
+                        u.dept === oldName ? { ...u, dept: name } : u,
+                    ),
+                    bookings: d.bookings.map((b) =>
+                        b.dept === oldName ? { ...b, dept: name } : b,
+                    ),
+                };
+            }
+            return {
+                ...d,
+                departments: [
+                    ...d.departments,
+                    { id: uid('d'), name, active: true },
+                ],
+            };
+        });
+    }, []);
+    const setDepartmentActive = useCallback((id: string, active: boolean) => {
+        setDb((d) => ({
+            ...d,
+            departments: d.departments.map((x) =>
+                x.id === id ? { ...x, active } : x,
+            ),
+        }));
+    }, []);
+    const deleteDepartment = useCallback((id: string) => {
+        setDb((d) => ({
+            ...d,
+            departments: d.departments.filter((x) => x.id !== id),
+        }));
+    }, []);
     const setOps = useCallback(
         (ops: OpsSettings) => setDb((d) => ({ ...d, ops })),
         [],
+    );
+
+    const deptNames = useMemo(
+        () =>
+            db.departments
+                .filter((x) => x.active)
+                .map((x) => x.name)
+                .sort((a, b) => a.localeCompare(b)),
+        [db.departments],
     );
 
     const value = useMemo<Store>(
@@ -982,6 +1209,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             roomName: (id: string) =>
                 db.rooms.find((r) => r.id === id)?.name ?? 'Ruangan dihapus',
             userOf: (id: string) => db.users.find((u) => u.id === id),
+            deptNames,
+            decide,
             createBookings,
             updateBooking,
             cancelBookings,
@@ -990,6 +1219,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             deleteRoom,
             saveUser,
             setUserActive,
+            saveDepartment,
+            setDepartmentActive,
+            deleteDepartment,
             setOps,
         }),
         [
@@ -1002,6 +1234,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             navigate,
             toast,
             dismissToast,
+            deptNames,
+            decide,
             createBookings,
             updateBooking,
             cancelBookings,
@@ -1010,6 +1244,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             deleteRoom,
             saveUser,
             setUserActive,
+            saveDepartment,
+            setDepartmentActive,
+            deleteDepartment,
             setOps,
         ],
     );
@@ -1025,3 +1262,22 @@ export function useStore() {
 
 export const isOperationalDay = (ops: OpsSettings, date: string) =>
     ops.days.includes(weekdayOf(date));
+
+/** Kelompokkan ruangan berdasarkan field lokasi (menjaga urutan kemunculan lokasi). */
+export function groupRoomsByLocation(
+    rooms: Room[],
+): { location: string; rooms: Room[] }[] {
+    const groups: { location: string; rooms: Room[] }[] = [];
+    const byLoc = new Map<string, Room[]>();
+    for (const r of rooms) {
+        const key = r.location.trim() || 'Lainnya';
+        let list = byLoc.get(key);
+        if (!list) {
+            list = [];
+            byLoc.set(key, list);
+            groups.push({ location: key, rooms: list });
+        }
+        list.push(r);
+    }
+    return groups;
+}

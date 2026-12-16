@@ -18,22 +18,16 @@ import {
     th,
 } from '../components/ui';
 import { useIsDesktop, useNow } from '../lib/hooks';
-import {
-    DEPARTMENTS,
-    isEnded,
-    useStore,
-    type Role,
-    type User,
-} from '../lib/store';
+import { isEnded, useStore, type AccountRole, type User } from '../lib/store';
 
 interface UserForm {
     id?: string;
     name: string;
     dept: string;
-    role: Role;
+    role: AccountRole;
 }
 
-const roleLabel = (r: Role) => (r === 'ga' ? 'GA (admin)' : 'Karyawan');
+const roleLabel = (r: AccountRole) => (r === 'ga' ? 'GA (admin)' : 'Karyawan');
 
 export default function PenggunaPage() {
     const s = useStore();
@@ -83,7 +77,7 @@ export default function PenggunaPage() {
     }
 
     const askDeactivate = (u: User) => {
-        if (u.id === s.me.id) {
+        if (u.id === s.me?.id) {
             s.toast(
                 'err',
                 'Tidak dapat menonaktifkan akun sendiri',
@@ -125,7 +119,7 @@ export default function PenggunaPage() {
             <StatusLabel tone="neutral">Nonaktif</StatusLabel>
         );
 
-    const isSelf = form?.id === s.me.id;
+    const isSelf = !!form?.id && form.id === s.me?.id;
     const formPanel = form && (
         <PanelFrame
             title={form.id ? 'Ubah pengguna' : 'Tambah pengguna'}
@@ -178,7 +172,12 @@ export default function PenggunaPage() {
                         }
                     >
                         <option value="">Pilih bagian</option>
-                        {DEPARTMENTS.map((d) => (
+                        {[
+                            ...new Set([
+                                ...s.deptNames,
+                                ...(form.dept ? [form.dept] : []),
+                            ]),
+                        ].map((d) => (
                             <option key={d} value={d}>
                                 {d}
                             </option>
@@ -195,12 +194,12 @@ export default function PenggunaPage() {
                                 [
                                     'karyawan',
                                     'Karyawan',
-                                    'Melihat jadwal dan mengelola pesanan sendiri.',
+                                    'Akses Ruang Rapat dan pengajuan Pemakaian Mobil.',
                                 ],
                                 [
                                     'ga',
                                     'GA (admin)',
-                                    'Ditambah mengelola ruangan, pemesanan, pengguna, dan laporan.',
+                                    'Akses seluruh modul operasional, Data Master, laporan, dan pengaturan.',
                                 ],
                             ] as const
                         ).map(([v, label, desc]) => (
@@ -256,7 +255,8 @@ export default function PenggunaPage() {
     const targetUp = target
         ? s.bookings.filter(
               (b) =>
-                  b.userId === target.id &&
+                  b.bookerName.trim().toLowerCase() ===
+                      target.name.trim().toLowerCase() &&
                   b.status === 'terjadwal' &&
                   !isEnded(b, now),
           )
@@ -331,7 +331,7 @@ export default function PenggunaPage() {
                                 >
                                     <td className={cx(td, 'font-semibold')}>
                                         {u.name}
-                                        {u.id === s.me.id && (
+                                        {u.id === s.me?.id && (
                                             <span className="text-abu font-normal">
                                                 {' '}
                                                 (Anda)
@@ -371,7 +371,7 @@ export default function PenggunaPage() {
                                 <div className="min-w-0 flex-1">
                                     <p className="font-semibold">
                                         {u.name}
-                                        {u.id === s.me.id && (
+                                        {u.id === s.me?.id && (
                                             <span className="text-abu font-normal">
                                                 {' '}
                                                 (Anda)
@@ -424,7 +424,7 @@ export default function PenggunaPage() {
                                     s.toast(
                                         'ok',
                                         'Pengguna dinonaktifkan',
-                                        `${target.name} tidak dapat memesan ruangan lagi.`,
+                                        `${target.name} tidak dapat masuk lagi.`,
                                     );
                                     setConfirmId(null);
                                 }}
@@ -435,17 +435,17 @@ export default function PenggunaPage() {
                     }
                 >
                     <p>
-                        Pengguna tidak dapat masuk dan memesan ruangan. Riwayat
-                        pemesanannya tetap tersimpan.
+                        Pengguna tidak dapat masuk ke akun ini lagi. Riwayat
+                        penjadwalan yang pernah dicatat tetap tersimpan.
                     </p>
                     {targetUp.length > 0 && (
                         <Message
                             tone="wait"
                             className="mt-4"
-                            title={`Masih ada ${targetUp.length} pesanan mendatang atas nama ini`}
+                            title={`Masih ada ${targetUp.length} jadwal mendatang atas nama ini`}
                         >
-                            Pesanan tidak dibatalkan otomatis. Kelola lewat
-                            Ruang Rapat &gt; Kelola Pemesanan bila perlu.
+                            Jadwal tidak dibatalkan otomatis. Kelola lewat Ruang
+                            Rapat &gt; Kelola Jadwal bila perlu.
                         </Message>
                     )}
                 </Dialog>

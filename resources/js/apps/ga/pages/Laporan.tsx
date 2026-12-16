@@ -144,10 +144,10 @@ export default function LaporanPage() {
         const rows: (string | number)[][] = [
             ['Rekap pemakaian ruang rapat'],
             ['Periode', fmtDateRange(from, to)],
-            ['Catatan', 'Pemesanan yang dibatalkan tidak dihitung'],
+            ['Catatan', 'Jadwal yang dibatalkan tidak dihitung'],
             [],
             ['Rekap per ruangan'],
-            ['Ruangan', 'Jumlah pemesanan', 'Total jam'],
+            ['Ruangan', 'Jumlah jadwal', 'Total jam'],
             ...byRoom.map((r) => [
                 r.label + (r.note ? ` (${r.note})` : ''),
                 r.count,
@@ -155,8 +155,8 @@ export default function LaporanPage() {
             ]),
             ['Total', data.length, fmtHoursNum(totalMin)],
             [],
-            ['Rekap per bagian'],
-            ['Bagian', 'Jumlah pemesanan', 'Total jam'],
+            ['Rekap per divisi'],
+            ['Divisi', 'Jumlah jadwal', 'Total jam'],
             ...byDept.map((r) => [r.label, r.count, fmtHoursNum(r.minutes)]),
             ['Total', data.length, fmtHoursNum(totalMin)],
         ];
@@ -175,9 +175,7 @@ export default function LaporanPage() {
                 <thead>
                     <tr className="border-garis border-b">
                         <th className={th}>{first}</th>
-                        <th className={cx(th, 'text-right')}>
-                            Jumlah pemesanan
-                        </th>
+                        <th className={cx(th, 'text-right')}>Jumlah jadwal</th>
                         <th className={cx(th, 'text-right')}>Total jam</th>
                     </tr>
                 </thead>
@@ -323,8 +321,8 @@ export default function LaporanPage() {
                     </p>
                 ) : (
                     <p className="text-cap text-abu mt-3">
-                        {fmtDateRange(from, to)} · {data.length} pemesanan ·{' '}
-                        {fmtHours(totalMin)}. Pemesanan yang dibatalkan (
+                        {fmtDateRange(from, to)} · {data.length} jadwal ·{' '}
+                        {fmtHours(totalMin)}. Jadwal yang dibatalkan (
                         {cancelled}) tidak dihitung.
                     </p>
                 )}
@@ -337,7 +335,7 @@ export default function LaporanPage() {
                         title={
                             rangeErr
                                 ? 'Periode belum valid'
-                                : 'Tidak ada pemesanan pada periode ini'
+                                : 'Tidak ada jadwal pada periode ini'
                         }
                         desc={
                             rangeErr ||
