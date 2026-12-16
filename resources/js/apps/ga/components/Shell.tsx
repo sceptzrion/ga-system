@@ -18,7 +18,7 @@ import {
     Settings,
     type LucideIcon,
 } from 'lucide-react';
-import { PERSONA, useStore, type Role } from '../lib/store';
+import { PERSONA, toUrl, useStore, type Role } from '../lib/store';
 import { fmtDayMed, fmtRange, fmtStamp, addDays } from '../lib/time';
 import { useNow } from '../lib/hooks';
 import { PanelFrame, Sheet } from './Panels';
@@ -134,7 +134,7 @@ function SideLink({
     return (
         <li>
             <a
-                href={`#${item.path}`}
+                href={toUrl(item.path)}
                 onClick={(e) => {
                     e.preventDefault();
                     onGo(item.path);
@@ -161,7 +161,7 @@ function SideLink({
                         return (
                             <li key={c.path}>
                                 <a
-                                    href={`#${c.path}`}
+                                    href={toUrl(c.path)}
                                     onClick={(e) => {
                                         e.preventDefault();
                                         onGo(c.path);

@@ -779,12 +779,17 @@ interface Store extends Db {
 
 const StoreCtx = createContext<Store | null>(null);
 
-const readHash = () => window.location.hash.replace(/^#/, '') || '/dashboard';
+// Routing memakai History API (URL bersih). Rute internal '/dashboard' dipetakan ke URL '/'.
+export const toUrl = (path: string) => (path === '/dashboard' ? '/' : path);
+const readPath = () => {
+    const p = window.location.pathname.replace(/\/+$/, '');
+    return p === '' ? '/dashboard' : p;
+};
 
 export function StoreProvider({ children }: { children: ReactNode }) {
     const [db, setDb] = useState<Db>(buildSeed);
     const [role, setRoleState] = useState<Role>('karyawan');
-    const [route, setRoute] = useState(readHash);
+    const [route, setRoute] = useState(readPath);
     const [intent, setIntent] = useState<Intent | null>(null);
     const [toasts, setToasts] = useState<Toast[]>([]);
     const toastSeq = useRef(0);
@@ -794,15 +799,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     meRef.current = me;
 
     useEffect(() => {
-        const onHash = () => setRoute(readHash());
-        window.addEventListener('hashchange', onHash);
-        return () => window.removeEventListener('hashchange', onHash);
+        const onPop = () => setRoute(readPath());
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
     }, []);
 
     const navigate = useCallback((path: string, next?: Intent) => {
         setIntent(next ?? null);
-        if (readHash() === path) setRoute(path);
-        else window.location.hash = path;
+        if (readPath() !== path)
+            window.history.pushState(null, '', toUrl(path));
+        setRoute(path);
         window.scrollTo({ top: 0 });
     }, []);
 
