@@ -23,6 +23,7 @@ import {
     Segmented,
     StatusLabel,
     td,
+    Textarea,
     th,
 } from '../components/ui';
 import { useIsDesktop, useNow } from '../lib/hooks';
@@ -52,6 +53,8 @@ export default function RuanganPage() {
         kind: 'deactivate' | 'delete';
         id: string;
     } | null>(null);
+    const [deactReason, setDeactReason] = useState('');
+    const [deactErr, setDeactErr] = useState('');
 
     const existingLocations = useMemo(
         () => [
@@ -136,8 +139,11 @@ export default function RuanganPage() {
                     ? {
                           label: 'Nonaktifkan',
                           icon: Ban,
-                          onClick: () =>
-                              setConfirm({ kind: 'deactivate', id: r.id }),
+                          onClick: () => {
+                              setDeactReason('');
+                              setDeactErr('');
+                              setConfirm({ kind: 'deactivate', id: r.id });
+                          },
                       }
                     : {
                           label: 'Aktifkan kembali',
@@ -268,12 +274,19 @@ export default function RuanganPage() {
 
     function deactivate() {
         if (!target) return;
-        s.setRoomActive(target.id, false);
+        const clean = deactReason.trim().replace(/\s+/g, ' ');
+        if (!clean) {
+            setDeactErr('Isi alasan penonaktifan ruangan.');
+            return;
+        }
+        s.setRoomActive(target.id, false, clean);
         s.toast(
             'ok',
             'Ruangan dinonaktifkan',
-            `${target.name} tidak bisa dijadwalkan lagi. Riwayatnya tetap tersimpan.`,
+            `${target.name} · Alasan: ${clean}`,
         );
+        setDeactReason('');
+        setDeactErr('');
         setConfirm(null);
     }
 
@@ -365,6 +378,11 @@ export default function RuanganPage() {
                                     >
                                         <td className={cx(td, 'font-semibold')}>
                                             {r.name}
+                                            {!r.active && r.inactiveReason && (
+                                                <span className="text-cap text-abu block font-normal">
+                                                    Alasan: {r.inactiveReason}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className={td}>{r.location}</td>
                                         <td
@@ -418,8 +436,13 @@ export default function RuanganPage() {
                                             {upCount > 0 &&
                                                 ` · ${upCount} jadwal mendatang`}
                                         </p>
-                                        <div className="mt-1">
+                                        <div className="mt-1 flex flex-wrap items-center gap-2">
                                             {statusLabel(r)}
+                                            {!r.active && r.inactiveReason && (
+                                                <span className="text-cap text-abu">
+                                                    {r.inactiveReason}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                     <Button
@@ -464,9 +487,31 @@ export default function RuanganPage() {
                     }
                 >
                     <p>
-                        Ruangan tidak bisa dijadwalkan lagi dan tidak tampil di
-                        pilihan jadwal. Riwayat penggunaannya tetap tersimpan.
+                        Ruangan tetap tampil di daftar jadwal dengan keterangan
+                        tidak dapat digunakan beserta alasannya, dan tidak dapat
+                        dijadwalkan sampai diaktifkan kembali.
                     </p>
+                    <div className="mt-4">
+                        <Field
+                            label="Alasan penonaktifan"
+                            htmlFor="deact-reason"
+                            required
+                            error={deactErr}
+                            hint="Akan ditampilkan ke pengguna yang memilih ruangan ini di halaman jadwal."
+                        >
+                            <Textarea
+                                id="deact-reason"
+                                value={deactReason}
+                                invalid={!!deactErr}
+                                maxLength={200}
+                                placeholder="Contoh: Renovasi ruangan, perbaikan AC, atau disterilkan untuk kunjungan tamu"
+                                onChange={(e) => {
+                                    setDeactReason(e.target.value);
+                                    if (deactErr) setDeactErr('');
+                                }}
+                            />
+                        </Field>
+                    </div>
                     {targetUp.length > 0 ? (
                         <div className="mt-4">
                             <Message
@@ -525,12 +570,14 @@ export default function RuanganPage() {
                                 {target.active && (
                                     <Button
                                         variant="primary"
-                                        onClick={() =>
+                                        onClick={() => {
+                                            setDeactReason('');
+                                            setDeactErr('');
                                             setConfirm({
                                                 kind: 'deactivate',
                                                 id: target.id,
-                                            })
-                                        }
+                                            });
+                                        }}
                                     >
                                         Nonaktifkan saja
                                     </Button>

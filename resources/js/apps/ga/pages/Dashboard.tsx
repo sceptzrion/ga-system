@@ -36,13 +36,16 @@ export default function Dashboard() {
     const now = useNow();
     const isGa = can(s.role, 'administrasi');
     const activeRooms = s.rooms.filter((r) => r.active);
-    const roomGroups = groupRoomsByLocation(activeRooms);
+    const roomGroups = groupRoomsByLocation(s.rooms);
     const opsSummary = formatOpsSummary(s.ops.days, s.ops.slots);
 
     const adminLinks = [
         {
             label: 'Data ruangan',
-            desc: `${activeRooms.length} ruang aktif`,
+            desc:
+                activeRooms.length === s.rooms.length
+                    ? `${activeRooms.length} ruang aktif`
+                    : `${activeRooms.length} dari ${s.rooms.length} ruang aktif`,
             path: '/meeting-rooms/rooms',
         },
         {
@@ -88,8 +91,9 @@ export default function Dashboard() {
                                 Ruang Rapat
                             </h2>
                             <p className="text-cap text-abu mt-1.5">
-                                Cek ketersediaan jadwal mingguan dan catat
-                                penggunaan ruang rapat tanpa perlu masuk.
+                                {s.ops.requireLoginForMeetingRooms
+                                    ? 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat.'
+                                    : 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat tanpa perlu masuk.'}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -224,9 +228,18 @@ export default function Dashboard() {
                                                     roomId: r.id,
                                                 })
                                             }
-                                            className="rounded-btn border-garis text-body text-navy hover:border-abu/60 hover:bg-latar inline-flex h-9 items-center gap-1.5 border bg-white px-3 font-medium transition-colors"
+                                            className={
+                                                r.active
+                                                    ? 'rounded-btn border-garis text-body text-navy hover:border-abu/60 hover:bg-latar inline-flex h-9 items-center gap-1.5 border bg-white px-3 font-medium transition-colors'
+                                                    : 'rounded-btn border-garis bg-latar/60 text-body text-abu hover:border-abu/60 hover:text-navy inline-flex h-9 items-center gap-1.5 border border-dashed px-3 font-medium transition-colors'
+                                            }
                                         >
-                                            {r.name}
+                                            <span>{r.name}</span>
+                                            {!r.active && (
+                                                <span className="text-cap">
+                                                    · Nonaktif
+                                                </span>
+                                            )}
                                             <ChevronRight
                                                 size={14}
                                                 className="text-abu"

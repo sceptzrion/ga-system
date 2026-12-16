@@ -116,22 +116,19 @@ function Shell() {
         );
     }
 
-    const blocked = r.feature ? !can(s.role, r.feature) : false;
+    const blocked = r.feature ? !can(s.role, r.feature, s.ops) : false;
     const needLogin =
         blocked &&
         s.role === 'tamu' &&
         r.feature &&
-        isEmployeeFeature(r.feature);
+        isEmployeeFeature(r.feature, s.ops);
     return (
         <>
             <ShellFrame desktop={isDesktop} crumbs={r.crumbs}>
                 {/* key resets page state when moving between pages or switching role */}
                 <div key={`${route}-${s.me?.id ?? 'guest'}`}>
                     {needLogin ? (
-                        <LoginRequired
-                            title={r.crumbs[r.crumbs.length - 1]}
-                            redirectTo={route}
-                        />
+                        <LoginRequired title={r.crumbs[0]} redirectTo={route} />
                     ) : blocked ? (
                         <NoAccess redirectTo={route} />
                     ) : (

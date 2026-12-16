@@ -29,8 +29,8 @@ import {
 
 // ---------- Types ----------
 
-/** tamu = tanpa login. karyawan dan ga = memakai akun. */
-export type Role = 'tamu' | 'karyawan' | 'ga';
+/** tamu = tanpa login. user dan admin = memakai akun. */
+export type Role = 'tamu' | 'user' | 'admin';
 export type AccountRole = Exclude<Role, 'tamu'>;
 
 /** Identitas pencatat/pengubah/pembatal. Diisi manual tanpa verifikasi akun, menyerupai kertas. */
@@ -63,6 +63,8 @@ export interface Room {
     name: string;
     location: string;
     active: boolean;
+    /** Alasan penonaktifan sementara (renovasi, steril tamu, dll). */
+    inactiveReason?: string;
 }
 
 export interface Booking {
@@ -105,6 +107,8 @@ export interface OpsSettings {
     maxAdvanceMonths: number;
     /** Pengaturan jenis rapat & urutan prioritas saat terjadi bentrok. */
     priority: PriorityConfig;
+    /** Bila aktif, Ruang Rapat hanya dapat diakses setelah login (User / Admin). */
+    requireLoginForMeetingRooms: boolean;
 }
 
 export interface Snap {
@@ -205,12 +209,13 @@ export const DEFAULT_OPS: OpsSettings = {
     maxAdvanceEnabled: true,
     maxAdvanceMonths: 1,
     priority: DEFAULT_PRIORITY,
+    requireLoginForMeetingRooms: false,
 };
 
 /** Akun contoh untuk peran yang butuh login (pengalih peran prototipe). Tamu tidak punya akun. */
 export const PERSONA: Record<AccountRole, string> = {
-    karyawan: 'u-andi',
-    ga: 'u-dewi',
+    user: 'u-andi',
+    admin: 'u-dewi',
 };
 
 let idSeq = 1000;
@@ -412,27 +417,21 @@ function buildSeed(): Db {
         active,
     });
     const users: User[] = [
-        mkUser('u-andi', 'FSI-1012', 'Andi Pratama', 'PPIC', 'karyawan'),
-        mkUser('u-dewi', 'FSI-0204', 'Dewi Lestari', 'HRGA', 'ga'),
-        mkUser('u-siti', 'FSI-0218', 'Siti Rahmawati', 'HRGA', 'ga'),
-        mkUser('u-bagus', 'FSI-1035', 'Bagus Santoso', 'PUD', 'karyawan'),
-        mkUser('u-rina', 'FSI-1041', 'Rina Wulandari', 'Quality', 'karyawan'),
-        mkUser(
-            'u-hendra',
-            'FSI-1058',
-            'Hendra Gunawan',
-            'Engineering',
-            'karyawan',
-        ),
-        mkUser('u-yoga', 'FSI-1064', 'Yoga Prasetyo', 'Produksi', 'karyawan'),
-        mkUser('u-maya', 'FSI-1077', 'Maya Kartika', 'Finance', 'karyawan'),
-        mkUser('u-teguh', 'FSI-1089', 'Teguh Wibowo', 'IT', 'karyawan'),
+        mkUser('u-andi', 'FSI-1012', 'Andi Pratama', 'PPIC', 'user'),
+        mkUser('u-dewi', 'FSI-0204', 'Dewi Lestari', 'HRGA', 'admin'),
+        mkUser('u-siti', 'FSI-0218', 'Siti Rahmawati', 'HRGA', 'admin'),
+        mkUser('u-bagus', 'FSI-1035', 'Bagus Santoso', 'PUD', 'user'),
+        mkUser('u-rina', 'FSI-1041', 'Rina Wulandari', 'Quality', 'user'),
+        mkUser('u-hendra', 'FSI-1058', 'Hendra Gunawan', 'Engineering', 'user'),
+        mkUser('u-yoga', 'FSI-1064', 'Yoga Prasetyo', 'Produksi', 'user'),
+        mkUser('u-maya', 'FSI-1077', 'Maya Kartika', 'Finance', 'user'),
+        mkUser('u-teguh', 'FSI-1089', 'Teguh Wibowo', 'IT', 'user'),
         mkUser(
             'u-fajar',
             'FSI-0991',
             'Fajar Nugroho',
             'Purchasing',
-            'karyawan',
+            'user',
             false,
         ),
     ];
@@ -841,7 +840,7 @@ interface Store extends Db {
     updateBooking: (id: string, patch: BookingPatch, actor: Actor) => boolean;
     cancelBookings: (ids: string[], actor: Actor, reason?: string) => void;
     saveRoom: (input: RoomInput) => void;
-    setRoomActive: (id: string, active: boolean) => void;
+    setRoomActive: (id: string, active: boolean, reason?: string) => void;
     deleteRoom: (id: string) => void;
     saveUser: (input: UserInput) => void;
     setUserActive: (id: string, active: boolean) => void;
@@ -934,7 +933,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             email: cleanEmail,
             password: input.password,
             dept: input.dept,
-            role: 'karyawan',
+            role: 'user',
             active: true,
         };
         setDb((d) => ({ ...d, users: [...d.users, created] }));
@@ -1185,12 +1184,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             };
         });
     }, []);
-    const setRoomActive = useCallback((id: string, active: boolean) => {
-        setDb((d) => ({
-            ...d,
-            rooms: d.rooms.map((r) => (r.id === id ? { ...r, active } : r)),
-        }));
-    }, []);
+    const setRoomActive = useCallback(
+        (id: string, active: boolean, reason?: string) => {
+            setDb((d) => ({
+                ...d,
+                rooms: d.rooms.map((r) =>
+                    r.id === id
+                        ? {
+                              ...r,
+                              active,
+                              inactiveReason: active
+                                  ? undefined
+                                  : reason?.trim() || undefined,
+                          }
+                        : r,
+                ),
+            }));
+        },
+        [],
+    );
     const deleteRoom = useCallback((id: string) => {
         setDb((d) => ({ ...d, rooms: d.rooms.filter((r) => r.id !== id) }));
     }, []);

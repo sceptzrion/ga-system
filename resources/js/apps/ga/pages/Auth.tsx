@@ -131,8 +131,8 @@ export function SignInPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const empDemo = s.userOf(PERSONA.karyawan);
-    const gaDemo = s.userOf(PERSONA.ga);
+    const empDemo = s.userOf(PERSONA.user);
+    const admDemo = s.userOf(PERSONA.admin);
 
     function submit(e: React.FormEvent) {
         e.preventDefault();
@@ -149,7 +149,7 @@ export function SignInPage() {
         s.toast(
             'ok',
             `Selamat datang, ${res.user.name.split(' ')[0]}`,
-            `${res.user.dept} · ${res.user.role === 'ga' ? 'GA (admin)' : 'Karyawan'}`,
+            `${res.user.dept} · ${res.user.role === 'admin' ? 'Admin' : 'User'}`,
         );
         s.navigate(redirectTo);
     }
@@ -165,7 +165,7 @@ export function SignInPage() {
                         onClick={() => s.navigate('/sign-up', { redirectTo })}
                         className="text-navy font-semibold underline-offset-2 hover:underline"
                     >
-                        Daftar akun karyawan
+                        Daftar akun
                     </button>
                 </p>
             }
@@ -208,7 +208,7 @@ export function SignInPage() {
                 </Button>
             </form>
 
-            {(empDemo || gaDemo) && (
+            {(empDemo || admDemo) && (
                 <div className="border-garis text-cap text-abu mt-6 border-t pt-4 text-center">
                     <span>Akun contoh: </span>
                     {empDemo && (
@@ -221,21 +221,21 @@ export function SignInPage() {
                             }}
                             className="text-navy font-semibold underline-offset-2 hover:underline"
                         >
-                            Karyawan
+                            User
                         </button>
                     )}
-                    {empDemo && gaDemo && <span className="mx-1.5">·</span>}
-                    {gaDemo && (
+                    {empDemo && admDemo && <span className="mx-1.5">·</span>}
+                    {admDemo && (
                         <button
                             type="button"
                             onClick={() => {
-                                setEmail(gaDemo.email);
-                                setPassword(gaDemo.password);
+                                setEmail(admDemo.email);
+                                setPassword(admDemo.password);
                                 setErr('');
                             }}
                             className="text-navy font-semibold underline-offset-2 hover:underline"
                         >
-                            Admin GA
+                            Admin
                         </button>
                     )}
                 </div>
@@ -290,7 +290,7 @@ export function SignUpPage() {
         s.toast(
             'ok',
             'Akun berhasil didaftarkan',
-            `${res.user.name} · ${res.user.dept} (Karyawan)`,
+            `${res.user.name} · ${res.user.dept} (User)`,
         );
         s.navigate(redirectTo);
     }
@@ -305,7 +305,7 @@ export function SignUpPage() {
 
     return (
         <AuthShell
-            title="Daftar Akun Karyawan"
+            title="Daftar Akun"
             wide
             footer={
                 <p>

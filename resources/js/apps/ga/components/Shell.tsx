@@ -278,8 +278,14 @@ function usePopover() {
     return { open, setOpen, ref };
 }
 
-function isRouteAllowed(role: Role, route: string) {
-    if (route === '/dashboard' || route === '/meeting-rooms') return true;
+function isRouteAllowed(
+    role: Role,
+    route: string,
+    requireLoginForMeetingRooms: boolean,
+) {
+    if (route === '/dashboard') return true;
+    if (route === '/meeting-rooms')
+        return can(role, 'ruang-rapat', { requireLoginForMeetingRooms });
     if (route === '/vehicles') return can(role, 'mobil');
     if (route === '/goods') return can(role, 'barang');
     if (route === '/stationery') return can(role, 'atk');
@@ -290,23 +296,27 @@ function isRouteAllowed(role: Role, route: string) {
 
 export function RoleSwitch({ onDone }: { onDone?: () => void }) {
     const s = useStore();
-    const emp = s.userOf(PERSONA.karyawan);
-    const ga = s.userOf(PERSONA.ga);
+    const emp = s.userOf(PERSONA.user);
+    const adm = s.userOf(PERSONA.admin);
     const options: { role: Role; title: string; sub: string }[] = [
         {
             role: 'tamu',
             title: 'Tanpa login (Tamu)',
-            sub: 'Hanya akses Ruang Rapat',
+            sub: s.ops.requireLoginForMeetingRooms
+                ? 'Perlu login untuk semua modul'
+                : 'Hanya akses Ruang Rapat',
         },
         {
-            role: 'karyawan',
-            title: 'Karyawan',
+            role: 'user',
+            title: 'User',
             sub: emp ? `${emp.name} · ${emp.dept}` : 'Ruang Rapat & Mobil',
         },
         {
-            role: 'ga',
-            title: 'GA (admin)',
-            sub: ga ? `${ga.name} · ${ga.dept}` : 'Semua fitur & Administrasi',
+            role: 'admin',
+            title: 'Admin',
+            sub: adm
+                ? `${adm.name} · ${adm.dept}`
+                : 'Semua fitur & Administrasi',
         },
     ];
     return (
@@ -330,7 +340,13 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
                             onClick={() => {
                                 if (!active) {
                                     s.setRole(o.role);
-                                    if (!isRouteAllowed(o.role, s.route))
+                                    if (
+                                        !isRouteAllowed(
+                                            o.role,
+                                            s.route,
+                                            s.ops.requireLoginForMeetingRooms,
+                                        )
+                                    )
                                         s.navigate('/dashboard');
                                     s.toast(
                                         'info',
@@ -382,7 +398,7 @@ function useNotifications() {
         .filter((h) => {
             if (h.action !== 'dibatalkan' && h.action !== 'ditimpa')
                 return false;
-            if (s.role === 'ga') return true;
+            if (s.role === 'admin') return true;
             return (
                 h.snap.bookerName.toLowerCase() === me.name.toLowerCase() &&
                 h.actor.name.toLowerCase() !== me.name.toLowerCase()
@@ -402,7 +418,7 @@ function useNotifications() {
             (b) =>
                 b.status === 'terjadwal' &&
                 (b.date === now.date || b.date === tomorrow) &&
-                (s.role === 'ga' ||
+                (s.role === 'admin' ||
                     b.bookerName.toLowerCase() === me.name.toLowerCase()),
         )
         .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
@@ -500,7 +516,7 @@ function AccountMenu() {
                         {me.name}
                     </span>
                     <span className="text-cap text-abu block">
-                        {me.dept} · {s.role === 'ga' ? 'GA' : 'Karyawan'}
+                        {me.dept} · {s.role === 'admin' ? 'Admin' : 'User'}
                     </span>
                 </span>
                 <ChevronDown size={16} className="text-abu" aria-hidden />
@@ -524,7 +540,13 @@ function AccountMenu() {
                             type="button"
                             onClick={() => {
                                 s.logout();
-                                if (!isRouteAllowed('tamu', s.route))
+                                if (
+                                    !isRouteAllowed(
+                                        'tamu',
+                                        s.route,
+                                        s.ops.requireLoginForMeetingRooms,
+                                    )
+                                )
                                     s.navigate('/dashboard');
                                 s.toast('info', 'Anda telah keluar');
                                 setOpen(false);
@@ -837,7 +859,12 @@ export function BottomNav() {
                                             s.logout();
                                             setMore(false);
                                             if (
-                                                !isRouteAllowed('tamu', s.route)
+                                                !isRouteAllowed(
+                                                    'tamu',
+                                                    s.route,
+                                                    s.ops
+                                                        .requireLoginForMeetingRooms,
+                                                )
                                             )
                                                 s.navigate('/dashboard');
                                             s.toast(
@@ -858,7 +885,9 @@ export function BottomNav() {
                                             Belum masuk
                                         </p>
                                         <p className="text-cap text-abu">
-                                            Ruang Rapat terbuka langsung.
+                                            {s.ops.requireLoginForMeetingRooms
+                                                ? 'Masuk untuk mengakses layanan GA.'
+                                                : 'Ruang Rapat terbuka langsung.'}
                                         </p>
                                     </div>
                                     <button
@@ -901,7 +930,7 @@ export function BottomNav() {
                             {can(s.role, 'kelola-ruang-rapat') && (
                                 <div>
                                     <p className="text-cap text-abu mb-1 px-1 font-semibold">
-                                        Ruang Rapat (GA)
+                                        Ruang Rapat (Admin)
                                     </p>
                                     <ul className="flex flex-col gap-1">
                                         {RUANG_CHILDREN.slice(1).map((c) => (

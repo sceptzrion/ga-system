@@ -57,7 +57,7 @@ export const defaultCategoryId = (cats: MeetingCategory[]) =>
 
 export function canRoleOverride(config: PriorityConfig, role: Role) {
     if (config.mode === 'auto') return true;
-    if (config.mode === 'ga-only') return role === 'ga';
+    if (config.mode === 'ga-only') return role === 'admin';
     return false;
 }
 

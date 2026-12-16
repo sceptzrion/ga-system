@@ -7,6 +7,7 @@ import {
     useState,
 } from 'react';
 import {
+    Ban,
     ChevronLeft,
     ChevronRight,
     DoorClosed,
@@ -102,9 +103,10 @@ export default function JadwalPage() {
     const s = useStore();
     const isDesktop = useIsDesktop();
     const now = useNow();
+    const allRooms = s.rooms;
     const activeRooms = useMemo(
-        () => s.rooms.filter((r) => r.active),
-        [s.rooms],
+        () => allRooms.filter((r) => r.active),
+        [allRooms],
     );
     const maxDate = useMemo(
         () => maxAdvanceDate(s.ops, now.date),
@@ -112,8 +114,8 @@ export default function JadwalPage() {
     );
     const allowOverlap = canRoleOverride(s.ops.priority, s.role);
     const roomGroups = useMemo(
-        () => groupRoomsByLocation(activeRooms),
-        [activeRooms],
+        () => groupRoomsByLocation(allRooms),
+        [allRooms],
     );
     const [weekStart, setWeekStart] = useState(() =>
         currentWeekStart(now.date),
@@ -121,9 +123,9 @@ export default function JadwalPage() {
     const [roomId, setRoomId] = useState<string>(() => {
         const want = s.intent?.roomId;
         return (
-            (want && activeRooms.some((r) => r.id === want)
+            (want && allRooms.some((r) => r.id === want)
                 ? want
-                : activeRooms[0]?.id) ?? ''
+                : (activeRooms[0]?.id ?? allRooms[0]?.id)) ?? ''
         );
     });
     const [panel, setPanel] = useState<PanelState>(null);
@@ -141,11 +143,11 @@ export default function JadwalPage() {
     );
     const [pickErr, setPickErr] = useState('');
 
-    const room = activeRooms.find((r) => r.id === roomId);
-    const roomKey = activeRooms.map((r) => r.id).join(',');
+    const room = allRooms.find((r) => r.id === roomId);
+    const roomKey = allRooms.map((r) => r.id).join(',');
     useEffect(() => {
-        if (!activeRooms.some((r) => r.id === roomId))
-            setRoomId(activeRooms[0]?.id ?? '');
+        if (!allRooms.some((r) => r.id === roomId))
+            setRoomId(activeRooms[0]?.id ?? allRooms[0]?.id ?? '');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roomKey]);
 
@@ -213,7 +215,7 @@ export default function JadwalPage() {
                 note: '',
                 actorName: s.me?.name ?? '',
                 actorDept: s.me?.dept ?? '',
-                actorEmail: '',
+                actorEmail: s.me?.email ?? '',
                 categoryId: defaultCategoryId(s.ops.priority.categories),
                 repeat: false,
                 until: maxDate && defUntil > maxDate ? maxDate : defUntil,
@@ -230,7 +232,7 @@ export default function JadwalPage() {
         if (it.bookingId) {
             const b = s.bookings.find((x) => x.id === it.bookingId);
             if (b) {
-                if (activeRooms.some((r) => r.id === b.roomId))
+                if (allRooms.some((r) => r.id === b.roomId))
                     setRoomId(b.roomId);
                 syncView(b.date);
                 setPanel({ mode: 'detail', bookingId: b.id });
@@ -238,11 +240,16 @@ export default function JadwalPage() {
             }
         }
         const rid =
-            it.roomId && activeRooms.some((r) => r.id === it.roomId)
+            it.roomId && allRooms.some((r) => r.id === it.roomId)
                 ? it.roomId
                 : roomId;
         if (rid) setRoomId(rid);
-        if (it.openNew && rid) openNew(rid);
+        if (it.openNew) {
+            const target =
+                allRooms.find((r) => r.id === rid && r.active)?.id ??
+                activeRooms[0]?.id;
+            if (target) openNew(target);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [s.intent]);
 
@@ -290,7 +297,7 @@ export default function JadwalPage() {
                         note: '',
                         actorName: s.me?.name ?? '',
                         actorDept: s.me?.dept ?? '',
-                        actorEmail: '',
+                        actorEmail: s.me?.email ?? '',
                         categoryId: defaultCategoryId(
                             s.ops.priority.categories,
                         ),
@@ -307,6 +314,7 @@ export default function JadwalPage() {
             s.ops.priority.categories,
             s.me?.name,
             s.me?.dept,
+            s.me?.email,
         ],
     );
 
@@ -432,12 +440,12 @@ export default function JadwalPage() {
                 icon={DoorClosed}
                 title="Belum ada ruangan aktif"
                 desc={
-                    s.role === 'ga'
+                    s.role === 'admin'
                         ? 'Tambah atau aktifkan ruangan di Ruang Rapat > Data Ruangan.'
-                        : 'Hubungi GA untuk menambahkan ruangan.'
+                        : 'Hubungi Admin untuk menambahkan ruangan.'
                 }
                 action={
-                    s.role === 'ga' ? (
+                    s.role === 'admin' ? (
                         <Button
                             variant="primary"
                             onClick={() => s.navigate('/meeting-rooms/rooms')}
@@ -450,6 +458,69 @@ export default function JadwalPage() {
         </Card>
     );
 
+    const selectRoom = (id: string) => {
+        setRoomId(id);
+        setPick(null);
+        setPickErr('');
+        const next = allRooms.find((r) => r.id === id);
+        if (next && !next.active && panel?.mode === 'new') setPanel(null);
+    };
+
+    const bookableRoomId =
+        room && room.active ? room.id : (activeRooms[0]?.id ?? '');
+
+    const inactiveNotice = room && !room.active && (
+        <Card>
+            <div className="border-garis flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+                <div>
+                    <h2 className="text-panel font-semibold">{room.name}</h2>
+                    <p className="text-cap text-abu">{room.location}</p>
+                </div>
+                <StatusLabel tone="neutral">Nonaktif</StatusLabel>
+            </div>
+            <div className="flex flex-col gap-4 p-5">
+                <div className="flex items-start gap-3">
+                    <Ban
+                        size={20}
+                        className="text-abu mt-0.5 shrink-0"
+                        aria-hidden
+                    />
+                    <div>
+                        <p className="text-body font-semibold">
+                            Ruangan ini tidak dapat digunakan sementara
+                        </p>
+                        <p className="text-cap text-abu mt-0.5">
+                            Penjadwalan ditutup sementara sampai ruangan
+                            diaktifkan kembali oleh Admin.
+                        </p>
+                    </div>
+                </div>
+                <div className="rounded-btn border-garis bg-latar border px-4 py-3">
+                    <p className="text-cap text-abu font-semibold">Alasan</p>
+                    <p className="text-body text-navy mt-0.5">
+                        {room.inactiveReason ||
+                            'Ruangan sedang dinonaktifkan sementara oleh Admin.'}
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {activeRooms.length > 0 && (
+                        <Button onClick={() => selectRoom(activeRooms[0].id)}>
+                            Lihat ruangan aktif ({activeRooms[0].name})
+                        </Button>
+                    )}
+                    {s.role === 'admin' && (
+                        <Button
+                            variant="ghost"
+                            onClick={() => s.navigate('/meeting-rooms/rooms')}
+                        >
+                            Kelola di Data Ruangan
+                        </Button>
+                    )}
+                </div>
+            </div>
+        </Card>
+    );
+
     // ---------- Desktop ----------
     if (isDesktop) {
         return (
@@ -459,12 +530,14 @@ export default function JadwalPage() {
                     desc={weekLabel}
                     actions={
                         <>
-                            {weekNav}
+                            {room?.active && weekNav}
                             <Button
                                 variant="primary"
                                 icon={Plus}
-                                disabled={!room}
-                                onClick={() => room && openNew(room.id)}
+                                disabled={!bookableRoomId}
+                                onClick={() =>
+                                    bookableRoomId && openNew(bookableRoomId)
+                                }
                                 className="ml-2"
                             >
                                 Jadwalkan ruang
@@ -500,15 +573,29 @@ export default function JadwalPage() {
                                                 type="button"
                                                 role="tab"
                                                 aria-selected={r.id === roomId}
-                                                onClick={() => setRoomId(r.id)}
+                                                onClick={() => selectRoom(r.id)}
                                                 className={cx(
-                                                    'h-11 rounded-btn px-4 text-body font-semibold transition-colors',
+                                                    'inline-flex h-11 items-center gap-2 rounded-btn px-4 text-body font-semibold transition-colors',
                                                     r.id === roomId
                                                         ? 'bg-navy text-white'
-                                                        : 'border border-garis bg-white text-navy hover:border-abu/50',
+                                                        : r.active
+                                                          ? 'border border-garis bg-white text-navy hover:border-abu/50'
+                                                          : 'border border-dashed border-garis bg-latar/60 text-abu hover:border-abu/50 hover:text-navy',
                                                 )}
                                             >
-                                                {r.name}
+                                                <span>{r.name}</span>
+                                                {!r.active && (
+                                                    <span
+                                                        className={cx(
+                                                            'text-cap font-normal',
+                                                            r.id === roomId
+                                                                ? 'text-white/75'
+                                                                : 'text-abu',
+                                                        )}
+                                                    >
+                                                        · Nonaktif
+                                                    </span>
+                                                )}
                                             </button>
                                         ))}
                                     </div>
@@ -517,44 +604,50 @@ export default function JadwalPage() {
                         </div>
                         <div className="mt-4 flex items-start gap-4">
                             <div className="flex min-w-0 flex-1 flex-col gap-4">
-                                <Card as="div">
-                                    <div className="border-garis text-cap text-abu flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
-                                        <span className="flex items-center gap-2">
-                                            <MousePointerClick
-                                                size={16}
-                                                aria-hidden
+                                {!room.active ? (
+                                    inactiveNotice
+                                ) : (
+                                    <>
+                                        <Card as="div">
+                                            <div className="border-garis text-cap text-abu flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
+                                                <span className="flex items-center gap-2">
+                                                    <MousePointerClick
+                                                        size={16}
+                                                        aria-hidden
+                                                    />
+                                                    {maxDate && weekTo > maxDate
+                                                        ? `Penjadwalan dibatasi maks. ${s.ops.maxAdvanceMonths} bulan sejak pekan ini (s.d. ${fmtMed(maxDate)}).`
+                                                        : 'Klik kotak kosong untuk menjadwalkan, atau tarik ke bawah untuk beberapa slot.'}
+                                                </span>
+                                                <span>
+                                                    <span className="text-navy font-semibold">
+                                                        {room.name}
+                                                    </span>{' '}
+                                                    · {room.location}
+                                                </span>
+                                            </div>
+                                            <WeekGrid
+                                                roomId={room.id}
+                                                roomName={room.name}
+                                                dates={weekDates}
+                                                now={now}
+                                                maxDate={maxDate}
+                                                allowOverlap={allowOverlap}
+                                                selection={selection}
+                                                activeId={activeId}
+                                                flash={flash}
+                                                onPick={onPick}
+                                                onOpen={openDetail}
                                             />
-                                            {maxDate && weekTo > maxDate
-                                                ? `Penjadwalan dibatasi maks. ${s.ops.maxAdvanceMonths} bulan sejak pekan ini (s.d. ${fmtMed(maxDate)}).`
-                                                : 'Klik kotak kosong untuk menjadwalkan, atau tarik ke bawah untuk beberapa slot.'}
-                                        </span>
-                                        <span>
-                                            <span className="text-navy font-semibold">
-                                                {room.name}
-                                            </span>{' '}
-                                            · {room.location}
-                                        </span>
-                                    </div>
-                                    <WeekGrid
-                                        roomId={room.id}
-                                        roomName={room.name}
-                                        dates={weekDates}
-                                        now={now}
-                                        maxDate={maxDate}
-                                        allowOverlap={allowOverlap}
-                                        selection={selection}
-                                        activeId={activeId}
-                                        flash={flash}
-                                        onPick={onPick}
-                                        onOpen={openDetail}
-                                    />
-                                </Card>
-                                <ChangeHistory
-                                    roomId={room.id}
-                                    roomName={room.name}
-                                    from={weekFrom}
-                                    to={weekTo}
-                                />
+                                        </Card>
+                                        <ChangeHistory
+                                            roomId={room.id}
+                                            roomName={room.name}
+                                            from={weekFrom}
+                                            to={weekTo}
+                                        />
+                                    </>
+                                )}
                             </div>
                             {panelContent && (
                                 <SideColumn label="Panel penjadwalan">
@@ -608,37 +701,41 @@ export default function JadwalPage() {
                 <Button
                     variant="primary"
                     icon={Plus}
-                    disabled={!room}
-                    onClick={() => room && openNew(room.id, day)}
+                    disabled={!bookableRoomId}
+                    onClick={() =>
+                        bookableRoomId && openNew(bookableRoomId, day)
+                    }
                 >
                     Jadwalkan
                 </Button>
             </div>
-            <div className="mb-3 grid grid-cols-[44px_1fr_44px] gap-2">
-                <Button
-                    iconOnly
-                    icon={ChevronLeft}
-                    aria-label="Pekan sebelumnya"
-                    onClick={() => shiftWeek(-1)}
-                />
-                <WeekPicker
-                    weekStart={weekStart}
-                    weekFrom={weekFrom}
-                    weekTo={weekTo}
-                    today={now.date}
-                    opDays={s.ops.days}
-                    maxDate={maxDate}
-                    desktop={false}
-                    onSelectWeek={selectWeek}
-                    onThisWeek={thisWeek}
-                />
-                <Button
-                    iconOnly
-                    icon={ChevronRight}
-                    aria-label="Pekan berikutnya"
-                    onClick={() => shiftWeek(1)}
-                />
-            </div>
+            {room?.active && (
+                <div className="mb-3 grid grid-cols-[44px_1fr_44px] gap-2">
+                    <Button
+                        iconOnly
+                        icon={ChevronLeft}
+                        aria-label="Pekan sebelumnya"
+                        onClick={() => shiftWeek(-1)}
+                    />
+                    <WeekPicker
+                        weekStart={weekStart}
+                        weekFrom={weekFrom}
+                        weekTo={weekTo}
+                        today={now.date}
+                        opDays={s.ops.days}
+                        maxDate={maxDate}
+                        desktop={false}
+                        onSelectWeek={selectWeek}
+                        onThisWeek={thisWeek}
+                    />
+                    <Button
+                        iconOnly
+                        icon={ChevronRight}
+                        aria-label="Pekan berikutnya"
+                        onClick={() => shiftWeek(1)}
+                    />
+                </div>
+            )}
             {!room ? (
                 noRooms
             ) : (
@@ -648,11 +745,7 @@ export default function JadwalPage() {
                             <Select
                                 id="mobile-room"
                                 value={roomId}
-                                onChange={(e) => {
-                                    setRoomId(e.target.value);
-                                    setPick(null);
-                                    setPickErr('');
-                                }}
+                                onChange={(e) => selectRoom(e.target.value)}
                             >
                                 {roomGroups.map((g) => (
                                     <optgroup
@@ -662,6 +755,7 @@ export default function JadwalPage() {
                                         {g.rooms.map((r) => (
                                             <option key={r.id} value={r.id}>
                                                 {r.name}
+                                                {r.active ? '' : ' (Nonaktif)'}
                                             </option>
                                         ))}
                                     </optgroup>
@@ -669,80 +763,90 @@ export default function JadwalPage() {
                             </Select>
                         </Field>
                     </div>
-                    <div
-                        role="tablist"
-                        aria-label="Pilih hari"
-                        className="mb-4 grid gap-1"
-                        style={{
-                            gridTemplateColumns: `repeat(${weekDates.length}, minmax(0, 1fr))`,
-                        }}
-                    >
-                        {weekDates.map((d) => {
-                            const active = d === day;
-                            return (
-                                <button
-                                    key={d}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    aria-label={fmtLong(d)}
-                                    onClick={() => {
-                                        setDay(d);
-                                        setPick(null);
-                                        setPickErr('');
-                                    }}
-                                    className={cx(
-                                        'flex h-14 min-w-0 flex-col items-center justify-center rounded-btn',
-                                        active
-                                            ? 'bg-navy text-white'
-                                            : 'border border-garis bg-white',
-                                        !active && d < now.date && 'text-abu',
+                    {!room.active ? (
+                        inactiveNotice
+                    ) : (
+                        <>
+                            <div
+                                role="tablist"
+                                aria-label="Pilih hari"
+                                className="mb-4 grid gap-1"
+                                style={{
+                                    gridTemplateColumns: `repeat(${weekDates.length}, minmax(0, 1fr))`,
+                                }}
+                            >
+                                {weekDates.map((d) => {
+                                    const active = d === day;
+                                    return (
+                                        <button
+                                            key={d}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            aria-label={fmtLong(d)}
+                                            onClick={() => {
+                                                setDay(d);
+                                                setPick(null);
+                                                setPickErr('');
+                                            }}
+                                            className={cx(
+                                                'flex h-14 min-w-0 flex-col items-center justify-center rounded-btn',
+                                                active
+                                                    ? 'bg-navy text-white'
+                                                    : 'border border-garis bg-white',
+                                                !active &&
+                                                    d < now.date &&
+                                                    'text-abu',
+                                            )}
+                                        >
+                                            <span className="text-cap">
+                                                {DAY_SHORT[weekdayOf(d)]}
+                                            </span>
+                                            <span className="text-body font-semibold">
+                                                {parseIso(d).getDate()}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-body font-semibold">
+                                    {fmtLong(day)}
+                                    {day === now.date && (
+                                        <span className="text-abu font-normal">
+                                            {' '}
+                                            · Hari ini
+                                        </span>
                                     )}
-                                >
-                                    <span className="text-cap">
-                                        {DAY_SHORT[weekdayOf(d)]}
-                                    </span>
-                                    <span className="text-body font-semibold">
-                                        {parseIso(d).getDate()}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-body font-semibold">
-                            {fmtLong(day)}
-                            {day === now.date && (
-                                <span className="text-abu font-normal">
-                                    {' '}
-                                    · Hari ini
-                                </span>
-                            )}
-                        </p>
-                    </div>
-                    <p className="text-cap text-abu mb-3">
-                        {maxDate && day > maxDate
-                            ? `Di luar batas penjadwalan (maks. s.d. ${fmtMed(maxDate)}).`
-                            : 'Ketuk jam mulai, lalu ketuk jam selesai.'}
-                    </p>
-                    <DayList
-                        date={day}
-                        now={now}
-                        maxDate={maxDate}
-                        occ={dayOcc!}
-                        pickIdx={pick && pick.date === day ? pick.idx : null}
-                        range={draftRange}
-                        onTap={onTap}
-                        onOpen={openDetail}
-                    />
-                    <div className="mt-4">
-                        <ChangeHistory
-                            roomId={room.id}
-                            roomName={room.name}
-                            from={weekFrom}
-                            to={weekTo}
-                        />
-                    </div>
+                                </p>
+                            </div>
+                            <p className="text-cap text-abu mb-3">
+                                {maxDate && day > maxDate
+                                    ? `Di luar batas penjadwalan (maks. s.d. ${fmtMed(maxDate)}).`
+                                    : 'Ketuk jam mulai, lalu ketuk jam selesai.'}
+                            </p>
+                            <DayList
+                                date={day}
+                                now={now}
+                                maxDate={maxDate}
+                                occ={dayOcc!}
+                                pickIdx={
+                                    pick && pick.date === day ? pick.idx : null
+                                }
+                                range={draftRange}
+                                onTap={onTap}
+                                onOpen={openDetail}
+                            />
+                            <div className="mt-4">
+                                <ChangeHistory
+                                    roomId={room.id}
+                                    roomName={room.name}
+                                    from={weekFrom}
+                                    to={weekTo}
+                                />
+                            </div>
+                        </>
+                    )}
                 </>
             )}
 

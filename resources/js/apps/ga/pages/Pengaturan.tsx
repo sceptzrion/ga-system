@@ -1,9 +1,23 @@
 import { ArrowRight } from 'lucide-react';
-import { Button, Card, CardHeader, PageHeader } from '../components/ui';
+import { Button, Card, CardHeader, PageHeader, Switch } from '../components/ui';
 import { useStore } from '../lib/store';
 
 export default function PengaturanPage() {
     const s = useStore();
+    const requireLogin = s.ops.requireLoginForMeetingRooms;
+
+    function toggleMeetingRoomLogin(next: boolean) {
+        s.setOps({ ...s.ops, requireLoginForMeetingRooms: next });
+        s.toast(
+            'ok',
+            next
+                ? 'Ruang Rapat kini mewajibkan login'
+                : 'Ruang Rapat kini terbuka tanpa login',
+            next
+                ? 'Pengguna harus masuk dengan akun User atau Admin untuk membuka Ruang Rapat.'
+                : 'Pengguna dapat melihat dan menjadwalkan ruang rapat langsung tanpa login.',
+        );
+    }
 
     return (
         <div>
@@ -13,6 +27,25 @@ export default function PengaturanPage() {
             />
 
             <div className="flex max-w-2xl flex-col gap-4">
+                <Card>
+                    <CardHeader
+                        title="Akses Ruang Rapat"
+                        desc="Menentukan apakah halaman jadwal Ruang Rapat dapat dibuka langsung atau mewajibkan login."
+                    />
+                    <div className="p-5">
+                        <Switch
+                            checked={requireLogin}
+                            onChange={toggleMeetingRoomLogin}
+                            label="Wajibkan login untuk Ruang Rapat"
+                            desc={
+                                requireLogin
+                                    ? 'Mode aktif: Harus login. Pengguna wajib masuk dengan akun User atau Admin untuk melihat dan menjadwalkan ruang rapat.'
+                                    : 'Mode aktif: Tanpa login. Siapa saja di jaringan internal dapat melihat dan menjadwalkan ruang rapat langsung.'
+                            }
+                        />
+                    </div>
+                </Card>
+
                 <Card>
                     <CardHeader title="Informasi sistem" />
                     <dl className="divide-garis divide-y px-5">
@@ -26,10 +59,12 @@ export default function PengaturanPage() {
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 py-3.5">
                             <dt className="text-cap text-abu font-semibold">
-                                Akses Ruang Rapat
+                                Mode akses Ruang Rapat
                             </dt>
-                            <dd className="text-body">
-                                Tanpa login (jaringan internal)
+                            <dd className="text-body font-semibold">
+                                {requireLogin
+                                    ? 'Harus login (User / Admin)'
+                                    : 'Tanpa login (jaringan internal)'}
                             </dd>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 py-3.5">

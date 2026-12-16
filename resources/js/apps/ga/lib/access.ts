@@ -3,9 +3,9 @@ import type { Role } from './store';
 /**
  * Hak akses per peran. Sidebar, dashboard, dan penjaga rute membaca tabel ini.
  *
- * - tamu     : tanpa login. Hanya Ruang Rapat (lihat jadwal, pesan, ubah, batal).
- * - karyawan : login. Ruang Rapat dan Pemakaian Mobil.
- * - ga       : login. Semua 4 fitur operasional + Administrasi.
+ * - tamu  : tanpa login. Hanya Ruang Rapat (lihat jadwal, jadwalkan, ubah, batal).
+ * - user  : login. Ruang Rapat dan Pemakaian Mobil.
+ * - admin : login. Semua 4 fitur operasional + Administrasi.
  *
  * Catatan: mekanisme login sebenarnya belum diputuskan IT.
  * Di prototipe peran diganti lewat pengalih peran.
@@ -20,8 +20,8 @@ export type Feature =
 
 export const ACCESS: Record<Role, Feature[]> = {
     tamu: ['ruang-rapat'],
-    karyawan: ['ruang-rapat', 'mobil'],
-    ga: [
+    user: ['ruang-rapat', 'mobil'],
+    admin: [
         'ruang-rapat',
         'mobil',
         'barang',
@@ -31,9 +31,23 @@ export const ACCESS: Record<Role, Feature[]> = {
     ],
 };
 
-export const can = (role: Role, feature: Feature) =>
-    ACCESS[role].includes(feature);
+export interface AccessPolicy {
+    requireLoginForMeetingRooms?: boolean;
+}
 
-/** Fitur yang dapat diakses oleh karyawan/GA bila sudah login (bukan khusus GA). */
-export const isEmployeeFeature = (feature: Feature) =>
-    ACCESS.karyawan.includes(feature) && !ACCESS.tamu.includes(feature);
+export const can = (role: Role, feature: Feature, policy?: AccessPolicy) => {
+    if (
+        feature === 'ruang-rapat' &&
+        role === 'tamu' &&
+        policy?.requireLoginForMeetingRooms
+    )
+        return false;
+    return ACCESS[role].includes(feature);
+};
+
+/** Fitur yang dapat diakses oleh User/Admin bila sudah login (bukan khusus Admin). */
+export const isEmployeeFeature = (feature: Feature, policy?: AccessPolicy) => {
+    if (feature === 'ruang-rapat' && policy?.requireLoginForMeetingRooms)
+        return true;
+    return ACCESS.user.includes(feature) && !ACCESS.tamu.includes(feature);
+};

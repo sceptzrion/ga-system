@@ -44,7 +44,7 @@ export function LoginRequired({
                 <EmptyState
                     icon={LogIn}
                     title={`Masuk untuk mengakses ${title}`}
-                    desc="Silakan masuk dengan akun karyawan atau admin GA untuk membuka halaman ini."
+                    desc="Silakan masuk dengan akun User atau Admin untuk membuka halaman ini."
                     action={
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button
@@ -60,7 +60,7 @@ export function LoginRequired({
                                     s.navigate('/sign-up', { redirectTo })
                                 }
                             >
-                                Daftar akun karyawan
+                                Daftar akun
                             </Button>
                         </div>
                     }
@@ -76,11 +76,11 @@ export function NoAccess({ redirectTo }: { redirectTo: string }) {
         <Card>
             <EmptyState
                 icon={ShieldUser}
-                title="Halaman ini khusus admin GA"
+                title="Halaman ini khusus Admin"
                 desc={
                     s.role === 'tamu'
-                        ? 'Masuk dengan akun admin GA untuk membuka halaman ini.'
-                        : 'Akun Anda berstatus Karyawan. Halaman ini hanya dapat dibuka oleh admin GA.'
+                        ? 'Masuk dengan akun Admin untuk membuka halaman ini.'
+                        : 'Akun Anda berstatus User. Halaman ini hanya dapat dibuka oleh Admin.'
                 }
                 action={
                     <div className="flex flex-wrap justify-center gap-2">
@@ -91,7 +91,7 @@ export function NoAccess({ redirectTo }: { redirectTo: string }) {
                                     s.navigate('/sign-in', { redirectTo })
                                 }
                             >
-                                Masuk sebagai GA
+                                Masuk sebagai Admin
                             </Button>
                         )}
                         <Button onClick={() => s.navigate('/dashboard')}>

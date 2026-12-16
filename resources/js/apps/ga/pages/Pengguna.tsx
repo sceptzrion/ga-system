@@ -30,7 +30,7 @@ interface UserForm {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const roleLabel = (r: AccountRole) => (r === 'ga' ? 'GA (admin)' : 'Karyawan');
+const roleLabel = (r: AccountRole) => (r === 'admin' ? 'Admin' : 'User');
 
 export default function PenggunaPage() {
     const s = useStore();
@@ -72,7 +72,7 @@ export default function PenggunaPage() {
                       employeeId: '',
                       email: '',
                       dept: '',
-                      role: 'karyawan',
+                      role: 'user',
                   },
         );
     };
@@ -269,13 +269,13 @@ export default function PenggunaPage() {
                         {(
                             [
                                 [
-                                    'karyawan',
-                                    'Karyawan',
+                                    'user',
+                                    'User',
                                     'Akses Ruang Rapat dan pengajuan Pemakaian Mobil.',
                                 ],
                                 [
-                                    'ga',
-                                    'GA (admin)',
+                                    'admin',
+                                    'Admin',
                                     'Akses seluruh modul operasional, Data Master, laporan, dan pengaturan.',
                                 ],
                             ] as const
@@ -343,7 +343,7 @@ export default function PenggunaPage() {
         <div>
             <PageHeader
                 title="Pengguna"
-                desc="Akun login untuk Pemakaian Mobil (Karyawan) dan pengelolaan sistem oleh admin GA."
+                desc="Daftar akun login untuk pengguna (User) dan pengelola sistem (Admin)."
                 actions={
                     <Button
                         variant="primary"

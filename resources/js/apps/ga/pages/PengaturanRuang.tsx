@@ -61,8 +61,8 @@ const OVERRIDE_MODES: { value: OverrideMode; title: string; desc: string }[] = [
     },
     {
         value: 'ga-only',
-        title: 'Hanya GA yang boleh memindahkan',
-        desc: 'Pengguna umum tidak dapat memindahkan jadwal lain; hanya admin GA yang dapat memindahkan sesuai urutan prioritas.',
+        title: 'Hanya Admin yang boleh memindahkan',
+        desc: 'Pengguna umum tidak dapat memindahkan jadwal lain; hanya Admin yang dapat memindahkan sesuai urutan prioritas.',
     },
     {
         value: 'none',
