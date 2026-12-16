@@ -551,9 +551,7 @@ export function Toasts({ mobile }: { mobile?: boolean }) {
             aria-live="polite"
             className={cx(
                 'pointer-events-none fixed z-70 flex flex-col gap-2',
-                mobile
-                    ? 'inset-x-4 top-17'
-                    : 'top-18 right-6 w-90',
+                mobile ? 'inset-x-4 top-17' : 'top-18 right-6 w-90',
             )}
         >
             {toasts.map((t) => {

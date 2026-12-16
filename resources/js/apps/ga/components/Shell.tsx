@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
     ArrowLeftRight,
     Bell,
-    Building2,
     CalendarDays,
     Car,
     ChartColumn,
@@ -101,8 +100,12 @@ function useNav(role: Role) {
 function Brand({ compact }: { compact?: boolean }) {
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <span className="rounded-btn border-garis bg-latar text-navy flex size-10 shrink-0 items-center justify-center border">
-                <Building2 size={22} aria-hidden />
+            <span className="rounded-btn border-garis flex size-10 shrink-0 items-center justify-center border bg-white">
+                <img
+                    src="/logo-fuji-seat.png"
+                    alt="Logo Fuji Seat Indonesia"
+                    className="size-7 object-contain"
+                />
             </span>
             <div className="min-w-0 leading-tight">
                 <p
