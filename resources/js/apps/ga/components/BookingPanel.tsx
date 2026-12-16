@@ -19,22 +19,19 @@ import {
     Pencil,
     Repeat,
     SearchX,
+    Tag,
     User,
     Users,
     type LucideIcon,
 } from 'lucide-react';
 import { useNow } from '../lib/hooks';
-import {
-    canSetPriority,
-    PRIORITY_LEVELS,
-    priorityLabel,
-    type Priority,
-} from '../lib/priority';
+import { canRoleOverride, categoryName, sortByRankAsc } from '../lib/priority';
 import {
     describeChange,
     groupRoomsByLocation,
     isEnded,
     isOperationalDay,
+    maxAdvanceDate,
     suggestAlternatives,
     useStore,
     type Actor,
@@ -75,7 +72,8 @@ export interface Draft {
     note: string;
     actorName: string;
     actorDept: string;
-    priority: Priority;
+    actorEmail: string;
+    categoryId: string;
     repeat: boolean;
     until: string;
 }
@@ -95,10 +93,18 @@ export const draftFromBooking = (b: Booking, me?: Actor | null): Draft => ({
     note: b.note,
     actorName: me?.name ?? '',
     actorDept: me?.dept ?? '',
-    priority: b.priority,
+    actorEmail: b.bookerEmail ?? '',
+    categoryId: b.categoryId,
     repeat: false,
     until: addDays(b.date, 28),
 });
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const formatRecipients = (items: Booking[]) => {
+    const names = [...new Set(items.map((x) => `${x.bookerName} (${x.dept})`))];
+    if (names.length <= 2) return names.join(' dan ');
+    return `${names.slice(0, -1).join(', ')}, dan ${names[names.length - 1]}`;
+};
 
 const uniqSorted = (xs: string[]) =>
     [...new Set(xs)].sort((a, b) => toMin(a) - toMin(b));
@@ -160,10 +166,15 @@ export function BookingForm({
         [s.deptNames, draft.actorDept],
     );
     const slots = s.ops.slots;
-    const showPriority = canSetPriority(s.role);
+    const maxDate = maxAdvanceDate(s.ops, now.date);
+    const categories = useMemo(
+        () => sortByRankAsc(s.ops.priority.categories),
+        [s.ops.priority.categories],
+    );
+    const mayOverride = canRoleOverride(s.ops.priority, s.role);
 
-    // Any change to where/when/priority invalidates the last conflict check.
-    const key = `${draft.roomId}|${draft.date}|${draft.start}|${draft.end}|${draft.repeat}|${draft.until}|${draft.priority}`;
+    // Any change to where/when/category invalidates the last conflict check.
+    const key = `${draft.roomId}|${draft.date}|${draft.start}|${draft.end}|${draft.repeat}|${draft.until}|${draft.categoryId}`;
     useEffect(() => {
         setConflict(null);
         setPendingOverrides(null);
@@ -172,6 +183,7 @@ export function BookingForm({
             if (e.agenda) keep.agenda = e.agenda;
             if (e.actorName) keep.actorName = e.actorName;
             if (e.actorDept) keep.actorDept = e.actorDept;
+            if (e.actorEmail) keep.actorEmail = e.actorEmail;
             return keep;
         });
         setApplied(appliedRef.current);
@@ -240,22 +252,31 @@ export function BookingForm({
                 mode === 'new'
                     ? 'Pilih divisi pencatat.'
                     : 'Pilih divisi pengubah.';
+        if (
+            mode === 'new' &&
+            draft.actorEmail.trim() &&
+            !EMAIL_RE.test(draft.actorEmail.trim())
+        )
+            e.actorEmail = 'Format email belum valid.';
         if (!room || !room.active)
             e.room = 'Ruangan ini tidak aktif. Pilih ruangan lain.';
         if (!draft.date) e.date = 'Tanggal wajib diisi.';
         else if (draft.date < now.date)
             e.date = 'Tanggal sudah lewat. Pilih hari ini atau setelahnya.';
+        else if (maxDate && draft.date > maxDate)
+            e.date = `Maksimal ${s.ops.maxAdvanceMonths} bulan sejak pekan ini (s.d. ${fmtMed(maxDate)}).`;
         else if (!isOperationalDay(s.ops, draft.date))
             e.date = `Hari ${DAY_NAMES[weekdayOf(draft.date)]} bukan hari operasional.`;
         if (duration <= 0) e.time = 'Jam selesai harus setelah jam mulai.';
         else if (draft.date === now.date && toMin(draft.end) <= now.min)
             e.time = 'Jam ini sudah lewat. Pilih jam lain.';
-        if (
-            mode === 'new' &&
-            draft.repeat &&
-            (!draft.until || draft.until < addDays(draft.date, 7))
-        )
-            e.until = 'Pilih tanggal minimal satu minggu setelah tanggal awal.';
+        if (mode === 'new' && draft.repeat) {
+            if (!draft.until || draft.until < addDays(draft.date, 7))
+                e.until =
+                    'Pilih tanggal minimal satu minggu setelah tanggal awal.';
+            else if (maxDate && draft.until > maxDate)
+                e.until = `Batas pengulangan maksimal s.d. ${fmtMed(maxDate)}.`;
+        }
         setErrors(e);
         if (Object.keys(e).length) {
             if (e.agenda) agendaRef.current?.focus();
@@ -271,7 +292,7 @@ export function BookingForm({
                     date: d,
                     start: draft.start,
                     end: draft.end,
-                    priority: draft.priority,
+                    categoryId: draft.categoryId,
                 },
                 exclude,
             ),
@@ -302,9 +323,15 @@ export function BookingForm({
             end: draft.end,
             agenda: draft.agenda.trim(),
             note: draft.note.trim(),
-            priority: draft.priority,
+            categoryId: draft.categoryId,
+            ...(mode === 'new'
+                ? { bookerEmail: draft.actorEmail.trim() || undefined }
+                : {}),
         };
         const where = `${room!.name} · ${fmtDayMed(draft.date)} · ${fmtRange(draft.start, draft.end)}`;
+        const notifDesc = overrides.length
+            ? `Notifikasi perubahan dikirim ke ${formatRecipients(overrides)}.`
+            : undefined;
         if (mode === 'new') {
             const ids = s.createBookings(
                 occurrences.map((date) => ({ ...base, date })),
@@ -313,10 +340,13 @@ export function BookingForm({
             if (!ids.length) return;
             s.toast(
                 'ok',
-                'Jadwal disimpan',
-                occurrences.length > 1
-                    ? `${where} · ${occurrences.length} jadwal mingguan`
-                    : where,
+                overrides.length
+                    ? 'Jadwal disimpan (memindahkan jadwal lain)'
+                    : 'Jadwal disimpan',
+                notifDesc ??
+                    (occurrences.length > 1
+                        ? `${where} · ${occurrences.length} jadwal mingguan`
+                        : where),
             );
             onSaved(ids);
         } else if (bookingId) {
@@ -326,7 +356,7 @@ export function BookingForm({
                 actor,
             );
             if (!ok) return;
-            s.toast('ok', 'Perubahan disimpan', where);
+            s.toast('ok', 'Perubahan disimpan', notifDesc ?? where);
             onSaved([bookingId]);
         }
     }
@@ -350,7 +380,7 @@ export function BookingForm({
                             className="flex-1"
                             onClick={() => save(true)}
                         >
-                            Ya, timpa & simpan
+                            Ya, pindahkan & simpan
                         </Button>
                         <Button onClick={() => setPendingOverrides(null)}>
                             Kembali
@@ -398,6 +428,30 @@ export function BookingForm({
                                 setErrors(({ agenda: _a, ...rest }) => rest);
                         }}
                     />
+                </Field>
+
+                <Field
+                    label="Jenis rapat"
+                    htmlFor={id('category')}
+                    hint={
+                        mayOverride
+                            ? 'Dipakai sebagai acuan prioritas bila terjadi bentrok.'
+                            : undefined
+                    }
+                >
+                    <Select
+                        id={id('category')}
+                        value={draft.categoryId}
+                        onChange={(e) =>
+                            onChange({ categoryId: e.target.value })
+                        }
+                    >
+                        {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                                {c.name}
+                            </option>
+                        ))}
+                    </Select>
                 </Field>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -453,6 +507,32 @@ export function BookingForm({
                     </Field>
                 </div>
 
+                {mode === 'new' && (
+                    <Field
+                        label="Email"
+                        htmlFor={id('email')}
+                        optional
+                        error={errors.actorEmail}
+                        hint="Untuk notifikasi bila jadwal diubah atau dipindahkan."
+                    >
+                        <Input
+                            id={id('email')}
+                            type="email"
+                            value={draft.actorEmail}
+                            invalid={!!errors.actorEmail}
+                            maxLength={100}
+                            placeholder="nama@fujiseat.co.id"
+                            onChange={(e) => {
+                                onChange({ actorEmail: e.target.value });
+                                if (errors.actorEmail)
+                                    setErrors(
+                                        ({ actorEmail: _e, ...rest }) => rest,
+                                    );
+                            }}
+                        />
+                    </Field>
+                )}
+
                 {mode === 'edit' && booking && (
                     <p className="text-cap text-abu -mt-2">
                         Dicatat awal oleh {booking.bookerName} ({booking.dept}).
@@ -482,12 +562,19 @@ export function BookingForm({
                     label="Tanggal"
                     htmlFor={id('date')}
                     error={errors.date}
-                    hint={draft.date ? fmtLong(draft.date) : undefined}
+                    hint={
+                        draft.date
+                            ? maxDate
+                                ? `${fmtLong(draft.date)} · Maks. s.d. ${fmtMed(maxDate)}`
+                                : fmtLong(draft.date)
+                            : undefined
+                    }
                 >
                     <Input
                         id={id('date')}
                         type="date"
                         min={now.date}
+                        max={maxDate ?? undefined}
                         value={draft.date}
                         invalid={!!errors.date}
                         onChange={(e) =>
@@ -549,26 +636,6 @@ export function BookingForm({
                     )}
                 </div>
 
-                {showPriority && (
-                    <Field label="Prioritas" htmlFor={id('priority')}>
-                        <Select
-                            id={id('priority')}
-                            value={draft.priority}
-                            onChange={(e) =>
-                                onChange({
-                                    priority: e.target.value as Priority,
-                                })
-                            }
-                        >
-                            {PRIORITY_LEVELS.map((l) => (
-                                <option key={l.value} value={l.value}>
-                                    {l.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                )}
-
                 <Field label="Catatan" htmlFor={id('note')} optional>
                     <Textarea
                         id={id('note')}
@@ -585,13 +652,21 @@ export function BookingForm({
                         <button
                             type="button"
                             aria-expanded={draft.repeat}
-                            onClick={() =>
+                            onClick={() => {
+                                const defUntil = addDays(draft.date, 28);
+                                const clamped =
+                                    maxDate && defUntil > maxDate
+                                        ? maxDate
+                                        : defUntil;
                                 onChange({
                                     repeat: !draft.repeat,
                                     until:
-                                        draft.until || addDays(draft.date, 28),
-                                })
-                            }
+                                        draft.until &&
+                                        (!maxDate || draft.until <= maxDate)
+                                            ? draft.until
+                                            : clamped,
+                                });
+                            }}
                             className="text-cap text-abu hover:text-navy rounded-btn flex min-h-11 w-full items-center justify-between gap-2 px-1 font-semibold transition-colors"
                         >
                             <span className="flex items-center gap-2">
@@ -626,6 +701,7 @@ export function BookingForm({
                                         id={id('until')}
                                         type="date"
                                         min={addDays(draft.date, 7)}
+                                        max={maxDate ?? undefined}
                                         value={draft.until}
                                         invalid={!!errors.until}
                                         onChange={(e) =>
@@ -649,19 +725,32 @@ export function BookingForm({
                     <div ref={conflictRef}>
                         <Message
                             tone="wait"
-                            title="Jadwal ini akan menimpa jadwal lain"
+                            title="Jadwal ini akan memindahkan jadwal lain"
                         >
                             <ul className="mt-1 flex flex-col gap-1">
                                 {pendingOverrides.slice(0, 4).map((h) => (
                                     <li key={h.id}>
-                                        {h.agenda} ({fmtRange(h.start, h.end)},{' '}
-                                        {h.bookerName} · {h.dept})
+                                        <span className="font-semibold">
+                                            {h.agenda}
+                                        </span>{' '}
+                                        ({fmtRange(h.start, h.end)} ·{' '}
+                                        {categoryName(
+                                            s.ops.priority.categories,
+                                            h.categoryId,
+                                        )}
+                                        )
                                     </li>
                                 ))}
                             </ul>
                             <p className="mt-2">
-                                Jadwal yang ditimpa akan dibatalkan dan dicatat
-                                di riwayat perubahan.
+                                Prioritas jenis rapat ini lebih tinggi. Jadwal
+                                lama akan dipindahkan dari slot ini, dicatat di
+                                riwayat, dan{' '}
+                                <span className="font-semibold">
+                                    notifikasi akan dikirim ke{' '}
+                                    {formatRecipients(pendingOverrides)}
+                                </span>
+                                .
                             </p>
                         </Message>
                     </div>
@@ -678,8 +767,12 @@ export function BookingForm({
                                                 {fmtDayMed(h.date)}:{' '}
                                             </span>
                                         )}
-                                        {h.agenda} ({fmtRange(h.start, h.end)},{' '}
-                                        {h.dept})
+                                        {h.agenda} ({fmtRange(h.start, h.end)} ·{' '}
+                                        {categoryName(
+                                            s.ops.priority.categories,
+                                            h.categoryId,
+                                        )}
+                                        , {h.dept})
                                     </li>
                                 ))}
                                 {conflict.hits.length > 4 && (
@@ -690,8 +783,9 @@ export function BookingForm({
                                 )}
                             </ul>
                             <p className="mt-2">
-                                Isian Anda tetap tersimpan. Pilih saran di bawah
-                                atau ubah jamnya.
+                                {mayOverride
+                                    ? 'Prioritas jenis rapat belum lebih tinggi dari jadwal di atas. Pilih saran jam lain atau ubah jenis rapat bila sesuai.'
+                                    : 'Isian Anda tetap tersimpan. Pilih saran di bawah atau ubah jamnya.'}
                             </p>
                         </Message>
                         {conflict.times.length + conflict.rooms.length > 0 ? (
@@ -922,7 +1016,9 @@ export function BookingDetail({
                     <div className="mt-2 flex flex-wrap gap-2">
                         {b.status === 'batal' ? (
                             b.overriddenBy ? (
-                                <StatusLabel tone="wait">Ditimpa</StatusLabel>
+                                <StatusLabel tone="wait">
+                                    Dipindahkan
+                                </StatusLabel>
                             ) : (
                                 <StatusLabel tone="err">Batal</StatusLabel>
                             )
@@ -931,15 +1027,13 @@ export function BookingDetail({
                         ) : (
                             <StatusLabel tone="ok">Terjadwal</StatusLabel>
                         )}
-                        {b.priority !== 'normal' && (
-                            <StatusLabel tone="wait">
-                                {priorityLabel(b.priority)}
-                            </StatusLabel>
-                        )}
                     </div>
                 </div>
 
                 <dl className="flex flex-col gap-3">
+                    <Row icon={Tag} label="Jenis rapat">
+                        {categoryName(s.ops.priority.categories, b.categoryId)}
+                    </Row>
                     <Row icon={DoorOpen} label="Ruangan" sub={room?.location}>
                         {room?.name ?? 'Ruangan dihapus'}
                         {room && !room.active && (
@@ -986,7 +1080,7 @@ export function BookingDetail({
                         tone={b.overriddenBy ? 'wait' : 'err'}
                         title={
                             b.overriddenBy
-                                ? 'Jadwal ditimpa'
+                                ? 'Jadwal dipindahkan'
                                 : 'Jadwal dibatalkan'
                         }
                     >
@@ -1145,7 +1239,7 @@ export function BookingDetail({
                                         : h.action === 'diubah'
                                           ? 'Diubah'
                                           : h.action === 'ditimpa'
-                                            ? 'Ditimpa'
+                                            ? 'Dipindahkan'
                                             : 'Dibatalkan';
                                 return (
                                     <li key={h.id} className="text-cap">

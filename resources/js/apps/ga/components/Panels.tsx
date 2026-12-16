@@ -118,7 +118,7 @@ export function Sheet({
                 role="dialog"
                 aria-modal="true"
                 aria-label={label}
-                className="animate-sheet-up rounded-t-panel shadow-panel relative flex max-h-[92dvh] flex-col bg-white pb-[env(safe-area-inset-bottom)]"
+                className="animate-sheet-up rounded-t-panel shadow-float relative flex max-h-[92dvh] flex-col bg-white pb-[env(safe-area-inset-bottom)]"
             >
                 <div className="flex justify-center pt-2" aria-hidden>
                     <span className="bg-garis h-1 w-10 rounded-full" />
@@ -162,7 +162,7 @@ export function Dialog({
                 aria-modal="true"
                 aria-label={title}
                 className={cx(
-                    'relative flex max-h-[88dvh] w-full animate-fade-in flex-col rounded-panel bg-white shadow-panel outline-none',
+                    'relative flex max-h-[88dvh] w-full animate-fade-in flex-col rounded-panel border border-garis bg-white shadow-float outline-none',
                     wide ? 'max-w-[560px]' : 'max-w-[460px]',
                 )}
             >

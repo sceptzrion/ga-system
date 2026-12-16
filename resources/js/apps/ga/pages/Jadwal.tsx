@@ -21,6 +21,7 @@ import {
     type PanelState,
 } from '../components/BookingPanel';
 import { Sheet, SideColumn } from '../components/Panels';
+import { WeekPicker } from '../components/WeekPicker';
 import {
     Button,
     Card,
@@ -33,12 +34,15 @@ import {
     StatusLabel,
 } from '../components/ui';
 import { useIsDesktop, useNow, type Now } from '../lib/hooks';
+import { canRoleOverride, defaultCategoryId } from '../lib/priority';
 import {
+    ALL_DAYS,
     buildRows,
     conflictsFor,
     describeChange,
     groupRoomsByLocation,
     isOperationalDay,
+    maxAdvanceDate,
     spanOf,
     useStore,
     type Booking,
@@ -53,6 +57,7 @@ import {
     fmtDateRange,
     fmtDayMed,
     fmtLong,
+    fmtMed,
     fmtRange,
     fmtStamp,
     fmtT,
@@ -101,6 +106,11 @@ export default function JadwalPage() {
         () => s.rooms.filter((r) => r.active),
         [s.rooms],
     );
+    const maxDate = useMemo(
+        () => maxAdvanceDate(s.ops, now.date),
+        [s.ops, now.date],
+    );
+    const allowOverlap = canRoleOverride(s.ops.priority, s.role);
     const roomGroups = useMemo(
         () => groupRoomsByLocation(activeRooms),
         [activeRooms],
@@ -120,9 +130,9 @@ export default function JadwalPage() {
     const [flash, setFlash] = useState<string[]>([]);
     const weekDates = useMemo(
         () =>
-            [...s.ops.days]
-                .sort((a, b) => a - b)
-                .map((wd) => addDays(weekStart, wd - 1)),
+            ALL_DAYS.filter((wd) => s.ops.days.includes(wd)).map((wd) =>
+                addDays(weekStart, wd === 0 ? 6 : wd - 1),
+            ),
         [s.ops.days, weekStart],
     );
     const [day, setDay] = useState(() => defaultDay(weekDates, now.date));
@@ -158,8 +168,9 @@ export default function JadwalPage() {
     }, []);
 
     function firstFree(rid: string, from: string) {
-        for (let i = 0; i < 28; i++) {
+        for (let i = 0; i < 90; i++) {
             const d = addDays(from, i);
+            if (maxDate && d > maxDate) break;
             if (!isOperationalDay(s.ops, d)) continue;
             for (const sl of s.ops.slots) {
                 if (isPastSlot(d, sl, now)) continue;
@@ -174,14 +185,23 @@ export default function JadwalPage() {
     }
 
     function openNew(rid: string, preferDate?: string) {
-        const base = weekStart > now.date ? weekStart : now.date;
-        const from = preferDate && preferDate >= now.date ? preferDate : base;
+        const base =
+            weekStart > now.date && (!maxDate || weekStart <= maxDate)
+                ? weekStart
+                : now.date;
+        const from =
+            preferDate &&
+            preferDate >= now.date &&
+            (!maxDate || preferDate <= maxDate)
+                ? preferDate
+                : base;
         const first = s.ops.slots[0] ?? { start: '07:15', end: '07:45' };
         const f = firstFree(rid, from) ?? {
             date: from,
             start: first.start,
             end: first.end,
         };
+        const defUntil = addDays(f.date, 28);
         setRoomId(rid);
         setPick(null);
         setPanel({
@@ -193,9 +213,10 @@ export default function JadwalPage() {
                 note: '',
                 actorName: s.me?.name ?? '',
                 actorDept: s.me?.dept ?? '',
-                priority: 'normal',
+                actorEmail: '',
+                categoryId: defaultCategoryId(s.ops.priority.categories),
                 repeat: false,
-                until: addDays(f.date, 28),
+                until: maxDate && defUntil > maxDate ? maxDate : defUntil,
             },
         });
         syncView(f.date);
@@ -269,7 +290,10 @@ export default function JadwalPage() {
                         note: '',
                         actorName: s.me?.name ?? '',
                         actorDept: s.me?.dept ?? '',
-                        priority: 'normal',
+                        actorEmail: '',
+                        categoryId: defaultCategoryId(
+                            s.ops.priority.categories,
+                        ),
                         repeat: false,
                         until: addDays(date, 28),
                     },
@@ -277,7 +301,13 @@ export default function JadwalPage() {
             });
             setDay(date);
         },
-        [roomId, s.ops.slots, s.me?.name, s.me?.dept],
+        [
+            roomId,
+            s.ops.slots,
+            s.ops.priority.categories,
+            s.me?.name,
+            s.me?.dept,
+        ],
     );
 
     const close = useCallback(() => setPanel(null), []);
@@ -293,18 +323,33 @@ export default function JadwalPage() {
         setPick(null);
         setPickErr('');
     }
+    function selectWeek(monday: string, pickedDate: string) {
+        setWeekStart(monday);
+        const dates = ALL_DAYS.filter((wd) => s.ops.days.includes(wd)).map(
+            (wd) => addDays(monday, wd === 0 ? 6 : wd - 1),
+        );
+        setDay(
+            dates.includes(pickedDate)
+                ? pickedDate
+                : defaultDay(dates, now.date),
+        );
+        setPick(null);
+        setPickErr('');
+    }
     function thisWeek() {
         const ws = currentWeekStart(now.date);
         setWeekStart(ws);
         setDay(
             defaultDay(
-                [...s.ops.days].sort().map((wd) => addDays(ws, wd - 1)),
+                ALL_DAYS.filter((wd) => s.ops.days.includes(wd)).map((wd) =>
+                    addDays(ws, wd === 0 ? 6 : wd - 1),
+                ),
                 now.date,
             ),
         );
         setPick(null);
+        setPickErr('');
     }
-    const isCurrentWeek = weekStart === currentWeekStart(now.date);
     const weekFrom = weekDates[0] ?? weekStart;
     const weekTo = weekDates[weekDates.length - 1] ?? weekStart;
     const weekLabel = fmtDateRange(weekFrom, weekTo);
@@ -356,22 +401,26 @@ export default function JadwalPage() {
             <Button
                 iconOnly
                 icon={ChevronLeft}
-                aria-label="Minggu sebelumnya"
-                title="Minggu sebelumnya"
+                aria-label="Pekan sebelumnya"
+                title="Pekan sebelumnya"
                 onClick={() => shiftWeek(-1)}
             />
-            <Button
-                onClick={thisWeek}
-                aria-pressed={isCurrentWeek}
-                className={cx(isCurrentWeek && 'border-navy/40')}
-            >
-                Minggu ini
-            </Button>
+            <WeekPicker
+                weekStart={weekStart}
+                weekFrom={weekFrom}
+                weekTo={weekTo}
+                today={now.date}
+                opDays={s.ops.days}
+                maxDate={maxDate}
+                desktop
+                onSelectWeek={selectWeek}
+                onThisWeek={thisWeek}
+            />
             <Button
                 iconOnly
                 icon={ChevronRight}
-                aria-label="Minggu berikutnya"
-                title="Minggu berikutnya"
+                aria-label="Pekan berikutnya"
+                title="Pekan berikutnya"
                 onClick={() => shiftWeek(1)}
             />
         </div>
@@ -384,16 +433,16 @@ export default function JadwalPage() {
                 title="Belum ada ruangan aktif"
                 desc={
                     s.role === 'ga'
-                        ? 'Tambah atau aktifkan ruangan di Data Master > Ruangan.'
+                        ? 'Tambah atau aktifkan ruangan di Ruang Rapat > Data Ruangan.'
                         : 'Hubungi GA untuk menambahkan ruangan.'
                 }
                 action={
                     s.role === 'ga' ? (
                         <Button
                             variant="primary"
-                            onClick={() => s.navigate('/master/ruangan')}
+                            onClick={() => s.navigate('/meeting-rooms/rooms')}
                         >
-                            Buka Data Master
+                            Buka Data Ruangan
                         </Button>
                     ) : undefined
                 }
@@ -453,9 +502,9 @@ export default function JadwalPage() {
                                                 aria-selected={r.id === roomId}
                                                 onClick={() => setRoomId(r.id)}
                                                 className={cx(
-                                                    'h-11 rounded-btn px-4 text-body font-semibold transition-[background-color,border-color,box-shadow]',
+                                                    'h-11 rounded-btn px-4 text-body font-semibold transition-colors',
                                                     r.id === roomId
-                                                        ? 'bg-navy text-white shadow-raise'
+                                                        ? 'bg-navy text-white'
                                                         : 'border border-garis bg-white text-navy hover:border-abu/50',
                                                 )}
                                             >
@@ -475,9 +524,9 @@ export default function JadwalPage() {
                                                 size={16}
                                                 aria-hidden
                                             />
-                                            Klik kotak kosong untuk
-                                            menjadwalkan, atau tarik ke bawah
-                                            untuk beberapa slot.
+                                            {maxDate && weekTo > maxDate
+                                                ? `Penjadwalan dibatasi maks. ${s.ops.maxAdvanceMonths} bulan sejak pekan ini (s.d. ${fmtMed(maxDate)}).`
+                                                : 'Klik kotak kosong untuk menjadwalkan, atau tarik ke bawah untuk beberapa slot.'}
                                         </span>
                                         <span>
                                             <span className="text-navy font-semibold">
@@ -491,6 +540,8 @@ export default function JadwalPage() {
                                         roomName={room.name}
                                         dates={weekDates}
                                         now={now}
+                                        maxDate={maxDate}
+                                        allowOverlap={allowOverlap}
                                         selection={selection}
                                         activeId={activeId}
                                         flash={flash}
@@ -527,17 +578,20 @@ export default function JadwalPage() {
             : null;
 
     function onTap(idx: number) {
+        if (maxDate && day > maxDate) return;
         setPickErr('');
         if (!pick || pick.date !== day || idx < pick.idx) {
             setPick({ date: day, idx });
             return;
         }
-        for (let i = pick.idx; i <= idx; i++) {
-            if (dayOcc?.occ[i]) {
-                setPickErr(
-                    `Rentang melewati jadwal yang sudah terisi. Pilih jam selesai sebelum ${fmtT(s.ops.slots[i].start)}.`,
-                );
-                return;
+        if (!allowOverlap) {
+            for (let i = pick.idx; i <= idx; i++) {
+                if (dayOcc?.occ[i]) {
+                    setPickErr(
+                        `Rentang melewati jadwal yang sudah terisi. Pilih jam selesai sebelum ${fmtT(s.ops.slots[i].start)}.`,
+                    );
+                    return;
+                }
             }
         }
         onPick(day, pick.idx, idx);
@@ -564,16 +618,24 @@ export default function JadwalPage() {
                 <Button
                     iconOnly
                     icon={ChevronLeft}
-                    aria-label="Minggu sebelumnya"
+                    aria-label="Pekan sebelumnya"
                     onClick={() => shiftWeek(-1)}
                 />
-                <Button onClick={thisWeek} aria-pressed={isCurrentWeek}>
-                    {isCurrentWeek ? 'Minggu ini' : 'Kembali ke minggu ini'}
-                </Button>
+                <WeekPicker
+                    weekStart={weekStart}
+                    weekFrom={weekFrom}
+                    weekTo={weekTo}
+                    today={now.date}
+                    opDays={s.ops.days}
+                    maxDate={maxDate}
+                    desktop={false}
+                    onSelectWeek={selectWeek}
+                    onThisWeek={thisWeek}
+                />
                 <Button
                     iconOnly
                     icon={ChevronRight}
-                    aria-label="Minggu berikutnya"
+                    aria-label="Pekan berikutnya"
                     onClick={() => shiftWeek(1)}
                 />
             </div>
@@ -632,7 +694,7 @@ export default function JadwalPage() {
                                     className={cx(
                                         'flex h-14 min-w-0 flex-col items-center justify-center rounded-btn',
                                         active
-                                            ? 'bg-navy text-white shadow-raise'
+                                            ? 'bg-navy text-white'
                                             : 'border border-garis bg-white',
                                         !active && d < now.date && 'text-abu',
                                     )}
@@ -659,11 +721,14 @@ export default function JadwalPage() {
                         </p>
                     </div>
                     <p className="text-cap text-abu mb-3">
-                        Ketuk jam mulai, lalu ketuk jam selesai.
+                        {maxDate && day > maxDate
+                            ? `Di luar batas penjadwalan (maks. s.d. ${fmtMed(maxDate)}).`
+                            : 'Ketuk jam mulai, lalu ketuk jam selesai.'}
                     </p>
                     <DayList
                         date={day}
                         now={now}
+                        maxDate={maxDate}
                         occ={dayOcc!}
                         pickIdx={pick && pick.date === day ? pick.idx : null}
                         range={draftRange}
@@ -728,6 +793,8 @@ function WeekGrid({
     roomName,
     dates,
     now,
+    maxDate,
+    allowOverlap,
     selection,
     activeId,
     flash,
@@ -738,6 +805,8 @@ function WeekGrid({
     roomName: string;
     dates: string[];
     now: Now;
+    maxDate: string | null;
+    allowOverlap: boolean;
     selection: { date: string; start: string; end: string } | null;
     activeId: string | null;
     flash: string[];
@@ -790,20 +859,36 @@ function WeekGrid({
         window.addEventListener('mouseup', up, { once: true });
     };
 
-    const free = (col: number, i: number) =>
-        !cols[col].occ[i] && !isPastSlot(cols[col].date, slots[i], now);
+    const isBeyond = (date: string) => !!maxDate && date > maxDate;
+    const canTraverse = (col: number, i: number) =>
+        (allowOverlap || !cols[col].occ[i]) &&
+        !isPastSlot(cols[col].date, slots[i], now) &&
+        !isBeyond(cols[col].date);
     const extendTo = (i: number) => {
         const d = dragRef.current;
         if (!d) return;
         const step = i >= d.anchor ? 1 : -1;
         let cur = d.anchor;
         for (let k = d.anchor + step; step > 0 ? k <= i : k >= i; k += step) {
-            if (!free(d.col, k)) break;
+            if (!canTraverse(d.col, k)) break;
             cur = k;
         }
         if (cur === d.cur) return;
         dragRef.current = { ...d, cur };
         setDrag(dragRef.current);
+    };
+    const slotInBlock = (
+        e: React.MouseEvent<HTMLDivElement>,
+        a: number,
+        z: number,
+    ) => {
+        if (a === z) return a;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const ratio = Math.min(
+            0.999,
+            Math.max(0, (e.clientY - rect.top) / Math.max(1, rect.height)),
+        );
+        return a + Math.floor(ratio * (z - a + 1));
     };
 
     const tmpl = `88px repeat(${dates.length}, minmax(0, 1fr))`;
@@ -917,7 +1002,10 @@ function WeekGrid({
                             </div>
                             {cols.map((c, ci) => {
                                 if (c.occ[r.idx]) return null;
-                                if (isPastSlot(c.date, sl, now))
+                                if (
+                                    isPastSlot(c.date, sl, now) ||
+                                    isBeyond(c.date)
+                                )
                                     return (
                                         <div
                                             key={c.date}
@@ -925,7 +1013,11 @@ function WeekGrid({
                                                 gridRow: line,
                                                 gridColumn: ci + 2,
                                             }}
-                                            title="Waktu sudah lewat"
+                                            title={
+                                                isBeyond(c.date) && maxDate
+                                                    ? `Di luar batas penjadwalan (maks. s.d. ${fmtMed(maxDate)})`
+                                                    : 'Waktu sudah lewat'
+                                            }
                                             className={cx(
                                                 'border-l border-garis bg-latar/70',
                                                 edge,
@@ -993,7 +1085,14 @@ function WeekGrid({
                                     'relative z-[3] border-l border-garis bg-white p-1',
                                     !last && 'border-b',
                                 )}
-                                onMouseEnter={() => dragging && extendTo(a)}
+                                onMouseEnter={(e) =>
+                                    dragging && extendTo(slotInBlock(e, a, z))
+                                }
+                                onMouseMove={(e) =>
+                                    dragging &&
+                                    allowOverlap &&
+                                    extendTo(slotInBlock(e, a, z))
+                                }
                             >
                                 <button
                                     type="button"
@@ -1018,29 +1117,56 @@ function WeekGrid({
                     }),
                 )}
 
-                {sel && (
-                    <div
-                        aria-hidden
-                        style={{
-                            gridRow: `${rowLine[sel.a]} / ${rowLine[sel.z] + 1}`,
-                            gridColumn: sel.col + 2,
-                        }}
-                        className="pointer-events-none relative z-[4]"
-                    >
-                        <div className="rounded-block border-navy bg-latar text-cap text-navy shadow-raise absolute inset-1 flex flex-col overflow-hidden border-2 px-2 py-1">
-                            <span className="font-semibold tabular-nums">
-                                {sel.label}
-                            </span>
-                            {sel.z > sel.a && (
-                                <span className="text-abu">
-                                    {dragging
-                                        ? 'Lepas untuk menjadwalkan'
-                                        : 'Dipilih'}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                )}
+                {sel &&
+                    (() => {
+                        let overlaps = false;
+                        for (let k = sel.a; k <= sel.z; k++) {
+                            if (cols[sel.col]?.occ[k]) {
+                                overlaps = true;
+                                break;
+                            }
+                        }
+                        return (
+                            <div
+                                aria-hidden
+                                style={{
+                                    gridRow: `${rowLine[sel.a]} / ${rowLine[sel.z] + 1}`,
+                                    gridColumn: sel.col + 2,
+                                }}
+                                className="pointer-events-none relative z-[5]"
+                            >
+                                <div
+                                    className={cx(
+                                        'absolute inset-1 flex flex-col overflow-hidden rounded-block border-2 px-2 py-1 text-cap',
+                                        overlaps
+                                            ? 'border-wait bg-wait-bg/92 text-wait'
+                                            : 'border-navy bg-latar text-navy',
+                                    )}
+                                >
+                                    <span className="font-semibold tabular-nums">
+                                        {sel.label}
+                                    </span>
+                                    {(sel.z > sel.a || overlaps) && (
+                                        <span
+                                            className={
+                                                overlaps
+                                                    ? 'text-wait'
+                                                    : 'text-abu'
+                                            }
+                                        >
+                                            {overlaps
+                                                ? dragging
+                                                    ? 'Lepas untuk cek prioritas'
+                                                    : 'Melewati jadwal lain (cek prioritas)'
+                                                : dragging
+                                                  ? 'Lepas untuk menjadwalkan'
+                                                  : 'Dipilih'}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })()}
             </div>
         </div>
     );
@@ -1051,6 +1177,7 @@ function WeekGrid({
 function DayList({
     date,
     now,
+    maxDate,
     occ,
     pickIdx,
     range,
@@ -1059,6 +1186,7 @@ function DayList({
 }: {
     date: string;
     now: Now;
+    maxDate: string | null;
     occ: ReturnType<typeof occupancy>;
     pickIdx: number | null;
     range: [number, number] | null;
@@ -1144,6 +1272,8 @@ function DayList({
                     }
                     const sl = slots[it.idx];
                     const past = isPastSlot(date, sl, now);
+                    const beyond = !!maxDate && date > maxDate;
+                    const locked = past || beyond;
                     const isStart = pickIdx === it.idx;
                     const inRange =
                         !!range && it.idx >= range[0] && it.idx <= range[1];
@@ -1151,11 +1281,11 @@ function DayList({
                         <li key={`s-${it.idx}`} className={edge}>
                             <button
                                 type="button"
-                                disabled={past}
+                                disabled={locked}
                                 onClick={() => onTap(it.idx)}
                                 className={cx(
                                     'flex h-[52px] w-full items-center justify-between gap-3 px-4 text-left transition-colors',
-                                    past
+                                    locked
                                         ? 'bg-latar/70 text-abu'
                                         : 'active:bg-latar',
                                     (isStart || inRange) &&
@@ -1175,6 +1305,8 @@ function DayList({
                                 >
                                     {past ? (
                                         'Sudah lewat'
+                                    ) : beyond ? (
+                                        'Di luar batas'
                                     ) : isStart ? (
                                         'Jam mulai'
                                     ) : inRange ? (
@@ -1227,7 +1359,7 @@ function ChangeHistory({
             {entries.length === 0 ? (
                 <p className="text-cap text-abu px-5 py-6">
                     Belum ada perubahan atau pembatalan untuk ruangan ini pada
-                    minggu ini.
+                    pekan ini.
                 </p>
             ) : (
                 <ul className="divide-garis divide-y">
@@ -1255,7 +1387,7 @@ function ChangeHistory({
                                         </p>
                                         <p className="text-cap text-abu">
                                             {h.action === 'ditimpa'
-                                                ? 'Ditimpa'
+                                                ? 'Dipindahkan'
                                                 : 'Dibatalkan'}{' '}
                                             oleh {by} · {fmtStamp(h.at)}
                                             {h.reason &&
@@ -1270,7 +1402,7 @@ function ChangeHistory({
                                         }
                                     >
                                         {h.action === 'ditimpa'
-                                            ? 'Ditimpa'
+                                            ? 'Dipindahkan'
                                             : 'Batal'}
                                     </StatusLabel>
                                 </li>

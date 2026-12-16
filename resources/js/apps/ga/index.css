@@ -26,14 +26,14 @@
     --text-cap: 13px;
     --text-cap--line-height: 18px;
 
-    --radius-btn: 8px;
-    --radius-menu: 9px;
-    --radius-panel: 10px;
-    --radius-block: 6px;
+    --radius-btn: 6px;
+    --radius-menu: 6px;
+    --radius-panel: 8px;
+    --radius-block: 4px;
 
-    --shadow-panel:
-        0 1px 2px rgba(32, 52, 73, 0.07), 0 6px 16px rgba(32, 52, 73, 0.06);
-    --shadow-raise: 0 4px 10px rgba(32, 52, 73, 0.22);
+    --shadow-panel: 0 1px 2px rgba(32, 52, 73, 0.04);
+    --shadow-float:
+        0 2px 6px rgba(32, 52, 73, 0.08), 0 10px 24px rgba(32, 52, 73, 0.08);
 
     --animate-sheet-up: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
     --animate-fade-in: fade-in 0.18s ease-out;

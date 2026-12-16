@@ -10,17 +10,21 @@ import {
 } from 'react';
 import {
     addDays,
+    addMonths,
     currentWeekStart,
     fmtDayMed,
     fmtRange,
+    mondayOf,
     todayIso,
     toMin,
     weekdayOf,
 } from './time';
 import {
+    DEFAULT_PRIORITY,
+    defaultCategoryId,
     resolveConflicts,
     type ConflictDecision,
-    type Priority,
+    type PriorityConfig,
 } from './priority';
 
 // ---------- Types ----------
@@ -44,6 +48,11 @@ export interface Department {
 export interface User {
     id: string;
     name: string;
+    /** NPK / Nomor Pokok Karyawan. */
+    employeeId: string;
+    email: string;
+    /** Hanya untuk simulasi autentikasi prototipe (nanti ditangani Laravel Fortify). */
+    password: string;
     dept: string;
     role: AccountRole;
     active: boolean;
@@ -53,9 +62,6 @@ export interface Room {
     id: string;
     name: string;
     location: string;
-    plant: string;
-    capacity: number | null;
-    facilities: string[];
     active: boolean;
 }
 
@@ -69,9 +75,12 @@ export interface Booking {
     note: string;
     /** Nama pencatat (diketik, bukan relasi akun). */
     bookerName: string;
+    /** Email pencatat untuk kontak & notifikasi bila jadwal berubah/tertimpa. */
+    bookerEmail?: string;
     /** Divisi pencatat (dari Data Master Divisi). */
     dept: string;
-    priority: Priority;
+    /** Id jenis rapat (menentukan urutan prioritas, diatur GA di Pengaturan). */
+    categoryId: string;
     status: 'terjadwal' | 'batal';
     seriesId?: string;
     createdAt: number;
@@ -90,6 +99,12 @@ export interface Slot {
 export interface OpsSettings {
     days: number[];
     slots: Slot[];
+    /** Batasi seberapa jauh ke depan ruang rapat boleh dijadwalkan. */
+    maxAdvanceEnabled: boolean;
+    /** Maksimal berapa bulan ke depan sejak pekan ini (default 1 bulan). */
+    maxAdvanceMonths: number;
+    /** Pengaturan jenis rapat & urutan prioritas saat terjadi bentrok. */
+    priority: PriorityConfig;
 }
 
 export interface Snap {
@@ -118,15 +133,33 @@ export interface HistoryEntry {
 export type NewBooking = Pick<
     Booking,
     'roomId' | 'date' | 'start' | 'end' | 'agenda' | 'note'
-> & { priority?: Priority };
+> & { categoryId?: string; bookerEmail?: string };
 export type BookingPatch = Partial<
     Pick<
         Booking,
-        'roomId' | 'date' | 'start' | 'end' | 'agenda' | 'note' | 'priority'
+        | 'roomId'
+        | 'date'
+        | 'start'
+        | 'end'
+        | 'agenda'
+        | 'note'
+        | 'categoryId'
+        | 'bookerEmail'
     >
 >;
 export type RoomInput = Omit<Room, 'id' | 'active'> & { id?: string };
-export type UserInput = Omit<User, 'id' | 'active'> & { id?: string };
+export type UserInput = Omit<User, 'id' | 'active' | 'password'> & {
+    id?: string;
+    password?: string;
+};
+
+export interface RegisterInput {
+    name: string;
+    employeeId: string;
+    dept: string;
+    email: string;
+    password: string;
+}
 
 export interface Toast {
     id: number;
@@ -139,6 +172,7 @@ export interface Intent {
     roomId?: string;
     openNew?: boolean;
     bookingId?: string;
+    redirectTo?: string;
 }
 
 // ---------- Constants ----------
@@ -155,14 +189,9 @@ export const DEFAULT_DEPARTMENTS = [
     'Purchasing',
     'IT',
 ];
-export const FACILITIES = [
-    'Proyektor',
-    'Layar TV',
-    'Papan tulis',
-    'Video conference',
-    'Pengeras suara',
-];
 export const WORK_DAYS = [1, 2, 3, 4, 5, 6];
+/** Urutan tampilan hari (Senin sampai Minggu). */
+export const ALL_DAYS = [1, 2, 3, 4, 5, 6, 0];
 
 const SLOT_TIMES =
     '07:15-07:45 07:45-08:15 08:15-08:45 08:45-09:15 09:15-09:45 09:45-10:15 10:15-10:45 10:45-11:15 11:15-11:50 12:30-13:00 13:00-13:30 13:30-14:00 14:00-14:30 14:30-15:00 15:00-15:30 15:30-16:00 16:00-16:30 16:30-17:00 17:00-17:30 17:30-18:00';
@@ -173,6 +202,9 @@ export const DEFAULT_SLOTS: Slot[] = SLOT_TIMES.split(' ').map((p) => {
 export const DEFAULT_OPS: OpsSettings = {
     days: [...WORK_DAYS],
     slots: DEFAULT_SLOTS,
+    maxAdvanceEnabled: true,
+    maxAdvanceMonths: 1,
+    priority: DEFAULT_PRIORITY,
 };
 
 /** Akun contoh untuk peran yang butuh login (pengalih peran prototipe). Tamu tidak punya akun. */
@@ -362,77 +394,47 @@ interface Db {
 }
 
 function buildSeed(): Db {
+    const mkUser = (
+        id: string,
+        employeeId: string,
+        name: string,
+        dept: string,
+        role: AccountRole,
+        active = true,
+    ): User => ({
+        id,
+        employeeId,
+        name,
+        email: `${name.toLowerCase().replace(/\s+/g, '.')}@fujiseat.co.id`,
+        password: 'password123',
+        dept,
+        role,
+        active,
+    });
     const users: User[] = [
-        {
-            id: 'u-andi',
-            name: 'Andi Pratama',
-            dept: 'PPIC',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-dewi',
-            name: 'Dewi Lestari',
-            dept: 'HRGA',
-            role: 'ga',
-            active: true,
-        },
-        {
-            id: 'u-siti',
-            name: 'Siti Rahmawati',
-            dept: 'HRGA',
-            role: 'ga',
-            active: true,
-        },
-        {
-            id: 'u-bagus',
-            name: 'Bagus Santoso',
-            dept: 'PUD',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-rina',
-            name: 'Rina Wulandari',
-            dept: 'Quality',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-hendra',
-            name: 'Hendra Gunawan',
-            dept: 'Engineering',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-yoga',
-            name: 'Yoga Prasetyo',
-            dept: 'Produksi',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-maya',
-            name: 'Maya Kartika',
-            dept: 'Finance',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-teguh',
-            name: 'Teguh Wibowo',
-            dept: 'IT',
-            role: 'karyawan',
-            active: true,
-        },
-        {
-            id: 'u-fajar',
-            name: 'Fajar Nugroho',
-            dept: 'Purchasing',
-            role: 'karyawan',
-            active: false,
-        },
+        mkUser('u-andi', 'FSI-1012', 'Andi Pratama', 'PPIC', 'karyawan'),
+        mkUser('u-dewi', 'FSI-0204', 'Dewi Lestari', 'HRGA', 'ga'),
+        mkUser('u-siti', 'FSI-0218', 'Siti Rahmawati', 'HRGA', 'ga'),
+        mkUser('u-bagus', 'FSI-1035', 'Bagus Santoso', 'PUD', 'karyawan'),
+        mkUser('u-rina', 'FSI-1041', 'Rina Wulandari', 'Quality', 'karyawan'),
+        mkUser(
+            'u-hendra',
+            'FSI-1058',
+            'Hendra Gunawan',
+            'Engineering',
+            'karyawan',
+        ),
+        mkUser('u-yoga', 'FSI-1064', 'Yoga Prasetyo', 'Produksi', 'karyawan'),
+        mkUser('u-maya', 'FSI-1077', 'Maya Kartika', 'Finance', 'karyawan'),
+        mkUser('u-teguh', 'FSI-1089', 'Teguh Wibowo', 'IT', 'karyawan'),
+        mkUser(
+            'u-fajar',
+            'FSI-0991',
+            'Fajar Nugroho',
+            'Purchasing',
+            'karyawan',
+            false,
+        ),
     ];
     const deptOf = (id: string) => users.find((u) => u.id === id)!.dept;
     const nameOf = (id: string) => users.find((u) => u.id === id)!.name;
@@ -445,54 +447,36 @@ function buildSeed(): Db {
             id: 'r-besar',
             name: 'Meeting Besar',
             location: 'Office 1',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
         {
             id: 'r-kecil',
             name: 'Meeting Kecil',
             location: 'Office 1',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
         {
             id: 'r-quality',
             name: 'Meeting Quality',
             location: 'Quality',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
         {
             id: 'r-training-1',
             name: 'Training 1',
             location: 'Training',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
         {
             id: 'r-training-2',
             name: 'Training 2',
             location: 'Training',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
         {
             id: 'r-training-3',
             name: 'Training 3',
             location: 'Training',
-            plant: '',
-            capacity: null,
-            facilities: [],
             active: true,
         },
     ];
@@ -512,6 +496,9 @@ function buildSeed(): Db {
         userId: string,
         extra: Partial<Booking> = {},
     ) => {
+        const emailOf = (name: string) =>
+            `${name.toLowerCase().replace(/\s+/g, '.')}@fujiseat.co.id`;
+        const bookerName = nameOf(userId);
         const b: Booking = {
             id: `b${++n}`,
             roomId,
@@ -520,9 +507,10 @@ function buildSeed(): Db {
             end,
             agenda,
             note: '',
-            bookerName: nameOf(userId),
+            bookerName,
+            bookerEmail: emailOf(bookerName),
             dept: deptOf(userId),
-            priority: 'normal',
+            categoryId: 'cat-rutin',
             status: 'terjadwal',
             createdAt: hoursAgo(72 + n),
             ...extra,
@@ -580,7 +568,9 @@ function buildSeed(): Db {
         'u-andi',
         'Rapat rutin mingguan PPIC.',
     );
-    add('r-besar', day(0, 3), '09:45', '11:50', 'PUD & TTME', 'u-bagus');
+    add('r-besar', day(0, 3), '09:45', '11:50', 'PUD & TTME', 'u-bagus', {
+        categoryId: 'cat-lintas',
+    });
     add('r-besar', day(0, 4), '08:45', '10:15', 'Meeting VtoV', 'u-hendra');
     const koord = add(
         'r-besar',
@@ -589,9 +579,11 @@ function buildSeed(): Db {
         '11:15',
         'Koordinasi PUD',
         'u-bagus',
+        { categoryId: 'cat-lintas' },
     );
     add('r-besar', day(0, 5), '13:00', '14:30', 'HR', 'u-siti');
     add('r-besar', day(0, 5), '14:30', '16:30', 'PPIC dengan tamu', 'u-andi', {
+        categoryId: 'cat-tamu',
         note: 'Tamu dari customer, 6 orang. Mohon siapkan air mineral.',
     });
     const vtovBatal = add(
@@ -822,6 +814,16 @@ interface Store extends Db {
     navigate: (path: string, intent?: Intent) => void;
     clearIntent: () => void;
     setRole: (role: Role) => void;
+    login: (
+        email: string,
+        password: string,
+    ) => { ok: true; user: User } | { ok: false; error: string };
+    register: (
+        input: RegisterInput,
+    ) =>
+        | { ok: true; user: User }
+        | { ok: false; field: 'email' | 'employeeId'; error: string };
+    logout: () => void;
     toast: (kind: Toast['kind'], title: string, desc?: string) => void;
     dismissToast: (id: number) => void;
     roomName: (id: string) => string;
@@ -831,7 +833,7 @@ interface Store extends Db {
     /** Cek bentrok sekaligus evaluasi aturan prioritas (lihat lib/priority.ts). */
     decide: (
         item: Pick<Booking, 'roomId' | 'date' | 'start' | 'end'> & {
-            priority?: Priority;
+            categoryId?: string;
         },
         exclude?: string[],
     ) => ConflictDecision & { conflicts: Booking[] };
@@ -860,20 +862,89 @@ const readPath = () => {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
     const [db, setDb] = useState<Db>(buildSeed);
-    const [role, setRoleState] = useState<Role>('tamu');
+    const [authUserId, setAuthUserId] = useState<string | null>(null);
     const [route, setRoute] = useState(readPath);
     const [intent, setIntent] = useState<Intent | null>(null);
     const [toasts, setToasts] = useState<Toast[]>([]);
     const toastSeq = useRef(0);
 
-    const me =
-        role === 'tamu'
-            ? null
-            : (db.users.find((u) => u.id === PERSONA[role]) ?? null);
+    const me = authUserId
+        ? (db.users.find((u) => u.id === authUserId) ?? null)
+        : null;
+    const role: Role = me ? me.role : 'tamu';
     const dbRef = useRef(db);
     dbRef.current = db;
     const roleRef = useRef(role);
     roleRef.current = role;
+
+    const setRole = useCallback((next: Role) => {
+        setAuthUserId(next === 'tamu' ? null : PERSONA[next]);
+    }, []);
+
+    const login = useCallback((email: string, password: string) => {
+        const cleanEmail = email.trim().toLowerCase();
+        const found = dbRef.current.users.find(
+            (u) => u.email.toLowerCase() === cleanEmail,
+        );
+        if (!found || found.password !== password) {
+            return {
+                ok: false as const,
+                error: 'Email atau kata sandi tidak sesuai.',
+            };
+        }
+        if (!found.active) {
+            return {
+                ok: false as const,
+                error: 'Akun ini sedang dinonaktifkan. Hubungi GA.',
+            };
+        }
+        setAuthUserId(found.id);
+        return { ok: true as const, user: found };
+    }, []);
+
+    const register = useCallback((input: RegisterInput) => {
+        const cleanEmail = input.email.trim().toLowerCase();
+        const cleanEmpId = input.employeeId.trim().toUpperCase();
+        if (
+            dbRef.current.users.some(
+                (u) => u.email.toLowerCase() === cleanEmail,
+            )
+        ) {
+            return {
+                ok: false as const,
+                field: 'email' as const,
+                error: 'Email ini sudah terdaftar.',
+            };
+        }
+        if (
+            dbRef.current.users.some(
+                (u) => u.employeeId.toLowerCase() === cleanEmpId.toLowerCase(),
+            )
+        ) {
+            return {
+                ok: false as const,
+                field: 'employeeId' as const,
+                error: 'NPK / ID karyawan ini sudah terdaftar.',
+            };
+        }
+        const created: User = {
+            id: uid('u'),
+            name: input.name.trim().replace(/\s+/g, ' '),
+            employeeId: cleanEmpId,
+            email: cleanEmail,
+            password: input.password,
+            dept: input.dept,
+            role: 'karyawan',
+            active: true,
+        };
+        setDb((d) => ({ ...d, users: [...d.users, created] }));
+        setAuthUserId(created.id);
+        return { ok: true as const, user: created };
+    }, []);
+
+    const logout = useCallback(() => {
+        setAuthUserId(null);
+    }, []);
 
     useEffect(() => {
         const onPop = () => setRoute(readPath());
@@ -905,7 +976,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const decide = useCallback(
         (
             item: Pick<Booking, 'roomId' | 'date' | 'start' | 'end'> & {
-                priority?: Priority;
+                categoryId?: string;
             },
             exclude: string[] = [],
         ) => {
@@ -917,11 +988,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 item.end,
                 exclude,
             );
+            const prio = dbRef.current.ops.priority;
             return {
                 conflicts,
                 ...resolveConflicts(
+                    prio,
                     {
-                        priority: item.priority ?? 'normal',
+                        categoryId:
+                            item.categoryId ??
+                            defaultCategoryId(prio.categories),
                         role: roleRef.current,
                     },
                     conflicts,
@@ -945,14 +1020,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             action: 'ditimpa',
             bookingId: o.id,
             snap: snapOf(o),
-            reason: `Ditimpa oleh "${by.agenda}" (${by.bookerName}, ${by.dept}).`,
+            reason: `Dipindahkan oleh "${by.agenda}" (${by.bookerName}, ${by.dept}). Notifikasi dikirim ke ${o.bookerName}.`,
         }));
         const mark = (b: Booking): Booking =>
             ids.has(b.id)
                 ? {
                       ...b,
                       status: 'batal',
-                      cancelReason: `Ditimpa oleh "${by.agenda}".`,
+                      cancelReason: `Dipindahkan oleh "${by.agenda}".`,
                       cancelledBy: actor,
                       cancelledAt: at,
                       overriddenBy: by.id,
@@ -967,6 +1042,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 name: actor.name.trim().replace(/\s+/g, ' '),
                 dept: actor.dept.trim(),
             };
+            const defCat = defaultCategoryId(
+                dbRef.current.ops.priority.categories,
+            );
             const seriesId = items.length > 1 ? uid('s') : undefined;
             const at = Date.now();
             const created: Booking[] = [];
@@ -977,7 +1055,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 if (!d.allowed) return [];
                 const b: Booking = {
                     ...it,
-                    priority: it.priority ?? 'normal',
+                    categoryId: it.categoryId ?? defCat,
+                    bookerEmail: it.bookerEmail?.trim() || undefined,
                     id: uid('b'),
                     bookerName: cleanActor.name,
                     dept: cleanActor.dept,
@@ -1121,12 +1200,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 return {
                     ...d,
                     users: d.users.map((u) =>
-                        u.id === input.id ? { ...u, ...input, id: u.id } : u,
+                        u.id === input.id
+                            ? {
+                                  ...u,
+                                  ...input,
+                                  password: input.password || u.password,
+                                  id: u.id,
+                              }
+                            : u,
                     ),
                 };
             return {
                 ...d,
-                users: [...d.users, { ...input, id: uid('u'), active: true }],
+                users: [
+                    ...d.users,
+                    {
+                        ...input,
+                        password: input.password || 'password123',
+                        id: uid('u'),
+                        active: true,
+                    },
+                ],
             };
         });
     }, []);
@@ -1203,7 +1297,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             toasts,
             navigate,
             clearIntent: () => setIntent(null),
-            setRole: setRoleState,
+            setRole,
+            login,
+            register,
+            logout,
             toast,
             dismissToast,
             roomName: (id: string) =>
@@ -1232,6 +1329,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             intent,
             toasts,
             navigate,
+            setRole,
+            login,
+            register,
+            logout,
             toast,
             dismissToast,
             deptNames,
@@ -1262,6 +1363,22 @@ export function useStore() {
 
 export const isOperationalDay = (ops: OpsSettings, date: string) =>
     ops.days.includes(weekdayOf(date));
+
+/**
+ * Tanggal maksimal penjadwalan ruang rapat (inklusif), atau null bila tanpa batas.
+ * Dihitung dari awal pekan ini ditambah maxAdvanceMonths, hingga akhir hari operasional pada pekan tersebut.
+ */
+export function maxAdvanceDate(ops: OpsSettings, today: string): string | null {
+    if (!ops.maxAdvanceEnabled) return null;
+    const months = Math.max(1, Math.round(ops.maxAdvanceMonths));
+    const target = addMonths(currentWeekStart(today), months);
+    const targetMon = mondayOf(target);
+    for (let i = 6; i >= 0; i--) {
+        const d = addDays(targetMon, i);
+        if (isOperationalDay(ops, d)) return d;
+    }
+    return addDays(targetMon, 6);
+}
 
 /** Kelompokkan ruangan berdasarkan field lokasi (menjaga urutan kemunculan lokasi). */
 export function groupRoomsByLocation(

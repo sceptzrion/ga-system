@@ -4,350 +4,274 @@ import {
     CalendarDays,
     CalendarPlus,
     Car,
+    ChevronRight,
     ClipboardList,
-    Lock,
 } from 'lucide-react';
-import {
-    Button,
-    Card,
-    CardHeader,
-    cx,
-    EmptyState,
-    StatusLabel,
-    type Tone,
-} from '../components/ui';
+import { Button, Card, CardHeader, PageHeader } from '../components/ui';
 import { can } from '../lib/access';
-import { useIsDesktop, useNow } from '../lib/hooks';
-import {
-    groupRoomsByLocation,
-    isEnded,
-    isOperationalDay,
-    useStore,
-    type Booking,
-} from '../lib/store';
-import { fmtLong, fmtRange, fmtT, fromMin, toMin } from '../lib/time';
+import { useNow } from '../lib/hooks';
+import { ALL_DAYS, groupRoomsByLocation, useStore } from '../lib/store';
+import { DAY_NAMES, fmtLong, fmtRange } from '../lib/time';
+
+function formatOpsSummary(
+    days: number[],
+    slots: { start: string; end: string }[],
+) {
+    const ordered = ALL_DAYS.filter((d) => days.includes(d));
+    const dayText =
+        ordered.length === 0
+            ? 'Belum ada hari aktif'
+            : ordered.length === 1
+              ? DAY_NAMES[ordered[0]]
+              : `${DAY_NAMES[ordered[0]]}–${DAY_NAMES[ordered[ordered.length - 1]]}`;
+    const timeText =
+        slots.length > 0
+            ? fmtRange(slots[0].start, slots[slots.length - 1].end)
+            : '';
+    return timeText ? `${dayText} · ${timeText}` : dayText;
+}
 
 export default function Dashboard() {
     const s = useStore();
     const now = useNow();
-    const isDesktop = useIsDesktop();
-    const hour = Math.floor(now.min / 60);
-    const greet =
-        hour < 11
-            ? 'Selamat pagi'
-            : hour < 15
-              ? 'Selamat siang'
-              : hour < 18
-                ? 'Selamat sore'
-                : 'Selamat malam';
+    const isGa = can(s.role, 'administrasi');
+    const activeRooms = s.rooms.filter((r) => r.active);
+    const roomGroups = groupRoomsByLocation(activeRooms);
+    const opsSummary = formatOpsSummary(s.ops.days, s.ops.slots);
 
-    const showAtk = can(s.role, 'atk');
-    const showBarang = can(s.role, 'barang');
-
-    const actions = (
-        <div
-            className={cx(
-                'mb-6 gap-2',
-                isDesktop ? 'flex flex-wrap' : 'grid grid-cols-2',
-            )}
-        >
-            <Button
-                variant="primary"
-                icon={CalendarPlus}
-                onClick={() => s.navigate('/ruang-rapat', { openNew: true })}
-                className={cx(
-                    !isDesktop && !showAtk && !showBarang && 'col-span-1',
-                    !isDesktop && (showAtk || showBarang) && 'col-span-2',
-                )}
-            >
-                Jadwalkan ruang
-            </Button>
-            <Button
-                icon={s.role === 'tamu' ? Lock : Car}
-                onClick={() => s.navigate('/mobil')}
-            >
-                Ajukan mobil
-            </Button>
-            {showAtk && (
-                <Button icon={ClipboardList} onClick={() => s.navigate('/atk')}>
-                    Minta ATK
-                </Button>
-            )}
-            {showBarang && (
-                <Button
-                    icon={ArrowLeftRight}
-                    onClick={() => s.navigate('/barang')}
-                    className={cx(!isDesktop && 'col-span-2')}
-                >
-                    Catat barang
-                </Button>
-            )}
-        </div>
-    );
+    const adminLinks = [
+        {
+            label: 'Data ruangan',
+            desc: `${activeRooms.length} ruang aktif`,
+            path: '/meeting-rooms/rooms',
+        },
+        {
+            label: 'Kelola jadwal',
+            desc: 'Daftar & riwayat perubahan',
+            path: '/meeting-rooms/bookings',
+        },
+        {
+            label: 'Pengaturan ruang',
+            desc: 'Prioritas, batas & jam operasional',
+            path: '/meeting-rooms/settings',
+        },
+        {
+            label: 'Laporan',
+            desc: 'Rekap & ekspor CSV',
+            path: '/reports',
+        },
+        {
+            label: 'Data Master',
+            desc: 'Divisi & akun pengguna',
+            path: '/master/departments',
+        },
+    ];
 
     return (
-        <div>
-            <div className="mb-5">
-                <h1 className="text-page font-bold">
-                    {s.me ? `${greet}, ${s.me.name.split(' ')[0]}` : greet}
-                </h1>
-                <p className="text-body text-abu mt-1">{fmtLong(now.date)}</p>
-            </div>
-            {actions}
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                <RoomsNow />
-                <TodaySchedule />
-            </div>
-        </div>
-    );
-}
-
-function RoomsNow() {
-    const s = useStore();
-    const now = useNow();
-    const rooms = s.rooms.filter((r) => r.active);
-    const roomGroups = groupRoomsByLocation(rooms);
-    const slots = s.ops.slots;
-    const dayEnd = slots.length ? toMin(slots[slots.length - 1].end) : 0;
-    const opDay = isOperationalDay(s.ops, now.date);
-
-    const statusOf = (
-        roomId: string,
-    ): {
-        tone: Tone;
-        label: string;
-        text: string;
-        sub?: string;
-        free: boolean;
-    } => {
-        if (!opDay)
-            return {
-                tone: 'neutral',
-                label: 'Tutup',
-                text: 'Hari ini bukan hari operasional',
-                free: false,
-            };
-        const list = s.bookings
-            .filter(
-                (b) =>
-                    b.roomId === roomId &&
-                    b.date === now.date &&
-                    b.status === 'terjadwal',
-            )
-            .sort((a, b) => toMin(a.start) - toMin(b.start));
-        const cur = list.find(
-            (b) => toMin(b.start) <= now.min && now.min < toMin(b.end),
-        );
-        if (cur) {
-            let end = cur.end;
-            for (
-                let next = list.find((b) => b.start === end);
-                next;
-                next = list.find((b) => b.start === end)
-            )
-                end = next.end;
-            return {
-                tone: 'neutral',
-                label: 'Terisi',
-                text: `sampai ${fmtT(end)}`,
-                sub: cur.agenda,
-                free: false,
-            };
-        }
-        if (now.min >= dayEnd)
-            return {
-                tone: 'neutral',
-                label: 'Tutup',
-                text: 'Jam operasional hari ini selesai',
-                free: false,
-            };
-        const next = list.find((b) => toMin(b.start) > now.min);
-        return next
-            ? {
-                  tone: 'ok',
-                  label: 'Kosong',
-                  text: `sampai ${fmtT(next.start)}`,
-                  sub: `Berikutnya: ${next.agenda}`,
-                  free: true,
-              }
-            : {
-                  tone: 'ok',
-                  label: 'Kosong',
-                  text: `sampai ${fmtT(slots[slots.length - 1].end)}`,
-                  sub: 'Tidak ada jadwal lagi hari ini',
-                  free: true,
-              };
-    };
-
-    return (
-        <Card>
-            <CardHeader
-                title="Ruang rapat sekarang"
-                desc={`Per pukul ${fmtT(fromMin(now.min))}`}
-                actions={
-                    <Button
-                        variant="ghost"
-                        onClick={() => s.navigate('/ruang-rapat')}
-                    >
-                        Lihat jadwal <ArrowRight size={16} aria-hidden />
-                    </Button>
-                }
+        <div className="flex max-w-5xl flex-col gap-5">
+            <PageHeader
+                title="Dashboard"
+                desc={`PT Fuji Seat Indonesia · ${fmtLong(now.date)}`}
             />
-            {rooms.length === 0 ? (
-                <EmptyState
-                    icon={CalendarDays}
-                    title="Belum ada ruangan aktif"
-                />
-            ) : (
-                <div>
-                    {roomGroups.map((g, gi) => (
-                        <div key={g.location}>
-                            <p
-                                className={cx(
-                                    'bg-latar px-5 py-1.5 text-cap font-semibold text-abu',
-                                    gi > 0 && 'border-t border-garis',
-                                    'border-b border-garis',
-                                )}
-                            >
-                                {g.location}
+
+            {/* Layanan operasional */}
+            <Card>
+                <div className="divide-garis grid divide-y md:grid-cols-2 md:divide-x md:divide-y-0">
+                    <div className="flex flex-col justify-between gap-4 p-5">
+                        <div>
+                            <h2 className="text-panel flex items-center gap-2 font-semibold">
+                                <CalendarDays
+                                    size={18}
+                                    className="text-abu"
+                                    aria-hidden
+                                />
+                                Ruang Rapat
+                            </h2>
+                            <p className="text-cap text-abu mt-1.5">
+                                Cek ketersediaan jadwal mingguan dan catat
+                                penggunaan ruang rapat tanpa perlu masuk.
                             </p>
-                            <ul className="divide-garis divide-y">
-                                {g.rooms.map((r) => {
-                                    const st = statusOf(r.id);
-                                    return (
-                                        <li
-                                            key={r.id}
-                                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
-                                        >
-                                            <div className="min-w-35 flex-1">
-                                                <p className="font-semibold">
-                                                    {r.name}
-                                                </p>
-                                            </div>
-                                            <div className="min-w-0 flex-2">
-                                                <p className="flex flex-wrap items-center gap-2">
-                                                    <StatusLabel tone={st.tone}>
-                                                        {st.label}
-                                                    </StatusLabel>
-                                                    <span className="font-semibold">
-                                                        {st.text}
-                                                    </span>
-                                                </p>
-                                                {st.sub && (
-                                                    <p className="text-cap text-abu mt-1">
-                                                        {st.sub}
-                                                    </p>
-                                                )}
-                                            </div>
-                                            {st.free ? (
-                                                <Button
-                                                    onClick={() =>
-                                                        s.navigate(
-                                                            '/ruang-rapat',
-                                                            {
-                                                                roomId: r.id,
-                                                                openNew: true,
-                                                            },
-                                                        )
-                                                    }
-                                                >
-                                                    Jadwalkan
-                                                </Button>
-                                            ) : (
-                                                <Button
-                                                    variant="ghost"
-                                                    onClick={() =>
-                                                        s.navigate(
-                                                            '/ruang-rapat',
-                                                            {
-                                                                roomId: r.id,
-                                                            },
-                                                        )
-                                                    }
-                                                >
-                                                    Lihat
-                                                </Button>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
                         </div>
-                    ))}
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                variant="primary"
+                                icon={CalendarPlus}
+                                onClick={() =>
+                                    s.navigate('/meeting-rooms', {
+                                        openNew: true,
+                                    })
+                                }
+                            >
+                                Jadwalkan ruang
+                            </Button>
+                            <Button
+                                onClick={() => s.navigate('/meeting-rooms')}
+                            >
+                                Buka jadwal
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col justify-between gap-4 p-5">
+                        <div>
+                            <h2 className="text-panel flex items-center gap-2 font-semibold">
+                                <Car
+                                    size={18}
+                                    className="text-abu"
+                                    aria-hidden
+                                />
+                                Pemakaian Mobil
+                            </h2>
+                            <p className="text-cap text-abu mt-1.5">
+                                Pengajuan dan jadwal penggunaan kendaraan dinas
+                                perusahaan.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <Button onClick={() => s.navigate('/vehicles')}>
+                                Buka Pemakaian Mobil
+                            </Button>
+                        </div>
+                    </div>
                 </div>
+
+                {isGa && (
+                    <div className="border-garis divide-garis grid divide-y border-t md:grid-cols-2 md:divide-x md:divide-y-0">
+                        <div className="flex items-center justify-between gap-4 px-5 py-4">
+                            <div className="min-w-0">
+                                <h2 className="text-body flex items-center gap-2 font-semibold">
+                                    <ClipboardList
+                                        size={17}
+                                        className="text-abu"
+                                        aria-hidden
+                                    />
+                                    Inventori ATK
+                                </h2>
+                                <p className="text-cap text-abu mt-0.5">
+                                    Pencatatan stok dan permintaan alat tulis
+                                    kantor.
+                                </p>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                onClick={() => s.navigate('/stationery')}
+                                className="px-3"
+                            >
+                                Buka <ArrowRight size={15} aria-hidden />
+                            </Button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-4 px-5 py-4">
+                            <div className="min-w-0">
+                                <h2 className="text-body flex items-center gap-2 font-semibold">
+                                    <ArrowLeftRight
+                                        size={17}
+                                        className="text-abu"
+                                        aria-hidden
+                                    />
+                                    Barang Masuk/Keluar
+                                </h2>
+                                <p className="text-cap text-abu mt-0.5">
+                                    Pencatatan arus barang masuk dan keluar area
+                                    pabrik.
+                                </p>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                onClick={() => s.navigate('/goods')}
+                                className="px-3"
+                            >
+                                Buka <ArrowRight size={15} aria-hidden />
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </Card>
+
+            {/* Daftar ruang rapat per lokasi (pintasan langsung tanpa membuka agenda) */}
+            {roomGroups.length > 0 && (
+                <Card>
+                    <CardHeader
+                        title="Daftar ruang rapat"
+                        desc={`Jam operasional: ${opsSummary}`}
+                        actions={
+                            <Button
+                                variant="ghost"
+                                onClick={() => s.navigate('/meeting-rooms')}
+                                className="h-9 px-3"
+                            >
+                                Lihat jadwal{' '}
+                                <ArrowRight size={15} aria-hidden />
+                            </Button>
+                        }
+                    />
+                    <div className="divide-garis divide-y">
+                        {roomGroups.map((group) => (
+                            <div
+                                key={group.location}
+                                className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-6"
+                            >
+                                <p className="text-cap text-abu w-28 shrink-0 font-semibold">
+                                    {group.location}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {group.rooms.map((r) => (
+                                        <button
+                                            key={r.id}
+                                            type="button"
+                                            onClick={() =>
+                                                s.navigate('/meeting-rooms', {
+                                                    roomId: r.id,
+                                                })
+                                            }
+                                            className="rounded-btn border-garis text-body text-navy hover:border-abu/60 hover:bg-latar inline-flex h-9 items-center gap-1.5 border bg-white px-3 font-medium transition-colors"
+                                        >
+                                            {r.name}
+                                            <ChevronRight
+                                                size={14}
+                                                className="text-abu"
+                                                aria-hidden
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </Card>
             )}
-        </Card>
-    );
-}
 
-function TodaySchedule() {
-    const s = useStore();
-    const now = useNow();
-    const today = s.bookings
-        .filter((b) => b.date === now.date && b.status === 'terjadwal')
-        .sort((a, b) => toMin(a.start) - toMin(b.start));
-
-    const badge = (b: Booking) => {
-        if (isEnded(b, now))
-            return <StatusLabel tone="neutral">Selesai</StatusLabel>;
-        if (toMin(b.start) <= now.min && now.min < toMin(b.end))
-            return <StatusLabel tone="wait">Berlangsung</StatusLabel>;
-        return <StatusLabel tone="ok">Terjadwal</StatusLabel>;
-    };
-
-    const item = (b: Booking) => (
-        <li key={b.id}>
-            <button
-                type="button"
-                onClick={() => s.navigate('/ruang-rapat', { bookingId: b.id })}
-                className="hover:bg-latar flex w-full items-center gap-4 px-5 py-3 text-left transition-colors"
-            >
-                <span className="min-w-0 flex-1">
-                    <span className="block font-semibold wrap-break-word">
-                        {b.agenda}
-                    </span>
-                    <span className="text-cap text-abu block">
-                        {s.roomName(b.roomId)} ·{' '}
-                        <span className="tabular-nums">
-                            {fmtRange(b.start, b.end)}
-                        </span>
-                    </span>
-                </span>
-                {badge(b)}
-            </button>
-        </li>
-    );
-
-    return (
-        <Card>
-            <CardHeader
-                title="Jadwal hari ini"
-                desc={
-                    today.length > 0
-                        ? `${today.length} rapat terjadwal hari ini`
-                        : 'Semua ruang rapat'
-                }
-            />
-            {today.length === 0 ? (
-                <EmptyState
-                    icon={CalendarDays}
-                    title="Belum ada jadwal hari ini"
-                    desc="Semua ruang rapat masih kosong hari ini."
-                    action={
-                        <Button
-                            variant="primary"
-                            icon={CalendarPlus}
-                            onClick={() =>
-                                s.navigate('/ruang-rapat', { openNew: true })
-                            }
-                        >
-                            Jadwalkan ruang
-                        </Button>
-                    }
-                />
-            ) : (
-                <ul className="divide-garis divide-y">{today.map(item)}</ul>
+            {/* Administrasi khusus Admin GA */}
+            {isGa && (
+                <Card>
+                    <CardHeader title="Administrasi GA" />
+                    <ul className="divide-garis divide-y">
+                        {adminLinks.map((item) => (
+                            <li key={item.path}>
+                                <button
+                                    type="button"
+                                    onClick={() => s.navigate(item.path)}
+                                    className="hover:bg-latar flex w-full items-center justify-between gap-4 px-5 py-3 text-left transition-colors"
+                                >
+                                    <span className="min-w-0">
+                                        <span className="text-body block font-semibold">
+                                            {item.label}
+                                        </span>
+                                        <span className="text-cap text-abu block">
+                                            {item.desc}
+                                        </span>
+                                    </span>
+                                    <ChevronRight
+                                        size={16}
+                                        className="text-abu shrink-0"
+                                        aria-hidden
+                                    />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
             )}
-        </Card>
+        </div>
     );
 }

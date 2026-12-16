@@ -23,6 +23,7 @@ import {
     th,
 } from '../components/ui';
 import { useIsDesktop, useNow } from '../lib/hooks';
+import { categoryName } from '../lib/priority';
 import {
     describeChange,
     groupRoomsByLocation,
@@ -40,7 +41,7 @@ import {
     parseIso,
 } from '../lib/time';
 
-type StatusFilter = 'all' | 'terjadwal' | 'batal';
+type StatusFilter = 'all' | 'terjadwal' | 'dipindahkan' | 'batal';
 
 export default function KelolaPage() {
     const s = useStore();
@@ -78,7 +79,15 @@ export default function KelolaPage() {
                       (!to || b.date <= to) &&
                       (fRoom === 'all' || b.roomId === fRoom) &&
                       (fDept === 'all' || b.dept === fDept) &&
-                      (fStatus === 'all' || b.status === fStatus),
+                      (fStatus === 'all' ||
+                          (fStatus === 'terjadwal' &&
+                              b.status === 'terjadwal') ||
+                          (fStatus === 'dipindahkan' &&
+                              b.status === 'batal' &&
+                              !!b.overriddenBy) ||
+                          (fStatus === 'batal' &&
+                              b.status === 'batal' &&
+                              !b.overriddenBy)),
               )
               .sort((a, b) =>
                   (a.date + a.start).localeCompare(b.date + b.start),
@@ -145,7 +154,7 @@ export default function KelolaPage() {
     }) =>
         b.status === 'batal' ? (
             b.overriddenBy ? (
-                <StatusLabel tone="wait">Ditimpa</StatusLabel>
+                <StatusLabel tone="wait">Dipindahkan</StatusLabel>
             ) : (
                 <StatusLabel tone="err">Batal</StatusLabel>
             )
@@ -206,13 +215,13 @@ export default function KelolaPage() {
                             ))}
                         </Select>
                     </Field>
-                    <Field label="Bagian" htmlFor="f-dept">
+                    <Field label="Divisi" htmlFor="f-dept">
                         <Select
                             id="f-dept"
                             value={fDept}
                             onChange={(e) => setFDept(e.target.value)}
                         >
-                            <option value="all">Semua bagian</option>
+                            <option value="all">Semua divisi</option>
                             {depts.map((d) => (
                                 <option key={d} value={d}>
                                     {d}
@@ -234,6 +243,7 @@ export default function KelolaPage() {
                         >
                             <option value="all">Semua status</option>
                             <option value="terjadwal">Terjadwal</option>
+                            <option value="dipindahkan">Dipindahkan</option>
                             <option value="batal">Batal</option>
                         </Select>
                     </Field>
@@ -332,6 +342,12 @@ export default function KelolaPage() {
                                         )}
                                     >
                                         {b.agenda}
+                                        <span className="text-cap text-abu block font-normal no-underline">
+                                            {categoryName(
+                                                s.ops.priority.categories,
+                                                b.categoryId,
+                                            )}
+                                        </span>
                                     </td>
                                     <td className={td}>{b.bookerName}</td>
                                     <td className={td}>{b.dept}</td>
@@ -385,6 +401,12 @@ export default function KelolaPage() {
                                         </p>
                                         <p className="text-cap text-abu">
                                             {s.roomName(b.roomId)} ·{' '}
+                                            {categoryName(
+                                                s.ops.priority.categories,
+                                                b.categoryId,
+                                            )}
+                                        </p>
+                                        <p className="text-cap text-abu">
                                             {b.bookerName} · {b.dept}
                                         </p>
                                     </div>
@@ -448,7 +470,7 @@ function HistoryRow({ h }: { h: HistoryEntry }) {
             : h.action === 'diubah'
               ? 'mengubah'
               : h.action === 'ditimpa'
-                ? 'menimpa'
+                ? 'memindahkan'
                 : 'membatalkan';
     const changes = h.prev ? describeChange(h.prev, h.snap, s.roomName) : [];
     return (
@@ -457,7 +479,7 @@ function HistoryRow({ h }: { h: HistoryEntry }) {
                 {h.action === 'dibatalkan' ? (
                     <StatusLabel tone="err">Batal</StatusLabel>
                 ) : h.action === 'ditimpa' ? (
-                    <StatusLabel tone="wait">Ditimpa</StatusLabel>
+                    <StatusLabel tone="wait">Dipindahkan</StatusLabel>
                 ) : h.action === 'diubah' ? (
                     <StatusLabel tone="neutral">Diubah</StatusLabel>
                 ) : (

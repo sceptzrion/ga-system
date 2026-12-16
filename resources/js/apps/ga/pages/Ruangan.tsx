@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     Ban,
     DoorOpen,
@@ -13,13 +13,11 @@ import { Dialog, Drawer, PanelFrame, Sheet } from '../components/Panels';
 import {
     Button,
     Card,
-    Checkbox,
     cx,
     EmptyState,
     Field,
     Input,
     Message,
-    muted,
     PageHeader,
     RowMenu,
     Segmented,
@@ -28,24 +26,18 @@ import {
     th,
 } from '../components/ui';
 import { useIsDesktop, useNow } from '../lib/hooks';
-import { FACILITIES, isEnded, useStore, type Room } from '../lib/store';
+import { isEnded, useStore, type Room } from '../lib/store';
 import { fmtDayShort, fmtRange } from '../lib/time';
 
 interface RoomForm {
     id?: string;
     name: string;
     location: string;
-    plant: string;
-    capacity: string;
-    facilities: string[];
 }
 
 const emptyForm: RoomForm = {
     name: '',
     location: '',
-    plant: '',
-    capacity: '',
-    facilities: [],
 };
 
 export default function RuanganPage() {
@@ -61,17 +53,28 @@ export default function RuanganPage() {
         id: string;
     } | null>(null);
 
-    const query = q.trim().toLowerCase();
-    const list = s.rooms.filter(
-        (r) =>
-            (fs === 'all' || (fs === 'aktif' ? r.active : !r.active)) &&
-            (!query ||
-                [r.name, r.location, r.plant].some((v) =>
-                    v.toLowerCase().includes(query),
-                )),
+    const existingLocations = useMemo(
+        () => [
+            ...new Set(s.rooms.map((r) => r.location.trim()).filter(Boolean)),
+        ],
+        [s.rooms],
     );
-    const usage = (id: string) =>
-        s.bookings.filter((b) => b.roomId === id).length;
+
+    const query = q.trim().toLowerCase();
+    const list = s.rooms
+        .filter(
+            (r) =>
+                (fs === 'all' || (fs === 'aktif' ? r.active : !r.active)) &&
+                (!query ||
+                    r.name.toLowerCase().includes(query) ||
+                    r.location.toLowerCase().includes(query)),
+        )
+        .sort(
+            (a, b) =>
+                a.location.localeCompare(b.location) ||
+                a.name.localeCompare(b.name),
+        );
+
     const upcoming = (id: string) =>
         s.bookings
             .filter(
@@ -81,20 +84,15 @@ export default function RuanganPage() {
                     !isEnded(b, now),
             )
             .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const usage = (id: string) =>
+        s.bookings.filter((b) => b.roomId === id).length;
 
     const openForm = (r?: Room) => {
         setErrors({});
         setForm(
             r
-                ? {
-                      id: r.id,
-                      name: r.name,
-                      location: r.location,
-                      plant: r.plant,
-                      capacity: r.capacity ? String(r.capacity) : '',
-                      facilities: r.facilities,
-                  }
-                : emptyForm,
+                ? { id: r.id, name: r.name, location: r.location }
+                : { ...emptyForm },
         );
     };
 
@@ -102,6 +100,7 @@ export default function RuanganPage() {
         if (!form) return;
         const e: Record<string, string> = {};
         const name = form.name.trim().replace(/\s+/g, ' ');
+        const location = form.location.trim().replace(/\s+/g, ' ');
         if (!name) e.name = 'Nama ruangan wajib diisi.';
         else if (
             s.rooms.some(
@@ -110,29 +109,15 @@ export default function RuanganPage() {
                     r.name.trim().toLowerCase() === name.toLowerCase(),
             )
         )
-            e.name = `Nama "${name}" sudah dipakai ruangan lain. Gunakan nama yang berbeda.`;
-        if (!form.location.trim()) e.location = 'Lokasi wajib diisi.';
-        let capacity: number | null = null;
-        if (form.capacity.trim()) {
-            const n = Number(form.capacity);
-            if (!Number.isInteger(n) || n < 1 || n > 500)
-                e.capacity = 'Isi dengan angka bulat 1 sampai 500.';
-            else capacity = n;
-        }
+            e.name = 'Nama ruangan ini sudah ada.';
+        if (!location) e.location = 'Lokasi wajib diisi.';
         setErrors(e);
         if (Object.keys(e).length) return;
-        s.saveRoom({
-            id: form.id,
-            name,
-            location: form.location.trim(),
-            plant: form.plant.trim(),
-            capacity,
-            facilities: form.facilities,
-        });
+        s.saveRoom({ id: form.id, name, location });
         s.toast(
             'ok',
-            form.id ? 'Perubahan ruangan disimpan' : 'Ruangan ditambahkan',
-            `${name} langsung terlihat di tab jadwal ruang rapat.`,
+            form.id ? 'Data ruangan diperbarui' : 'Ruangan ditambahkan',
+            `${name} · ${location}`,
         );
         setForm(null);
     }
@@ -174,12 +159,11 @@ export default function RuanganPage() {
             ]}
         />
     );
-    const facilities = (r: Room) => muted(r.facilities.join(', '));
 
     const formPanel = form && (
         <PanelFrame
             title={form.id ? 'Ubah ruangan' : 'Tambah ruangan'}
-            desc="Nama dan lokasi wajib diisi."
+            desc="Lokasi dipakai untuk mengelompokkan ruangan pada halaman jadwal dan dashboard."
             onClose={() => setForm(null)}
             footer={
                 <>
@@ -208,90 +192,64 @@ export default function RuanganPage() {
                         autoFocus={isDesktop}
                         value={form.name}
                         invalid={!!errors.name}
-                        placeholder="Contoh: Meeting Lantai 2"
-                        onChange={(e) =>
-                            setForm({ ...form, name: e.target.value })
-                        }
+                        placeholder="Contoh: Meeting Besar"
+                        onChange={(e) => {
+                            setForm({ ...form, name: e.target.value });
+                            if (errors.name)
+                                setErrors(({ name: _n, ...rest }) => rest);
+                        }}
                     />
                 </Field>
                 <Field
-                    label="Lokasi"
+                    label="Lokasi / area"
                     htmlFor="rf-loc"
                     required
                     error={errors.location}
+                    hint="Ruangan dengan lokasi sama akan dikelompokkan bersama."
                 >
                     <Input
                         id="rf-loc"
                         value={form.location}
                         invalid={!!errors.location}
-                        placeholder="Contoh: Office depan"
-                        onChange={(e) =>
-                            setForm({ ...form, location: e.target.value })
-                        }
+                        placeholder="Contoh: Office 1, Quality, Training"
+                        onChange={(e) => {
+                            setForm({ ...form, location: e.target.value });
+                            if (errors.location)
+                                setErrors(({ location: _l, ...rest }) => rest);
+                        }}
                     />
+                    {existingLocations.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {existingLocations.map((loc) => {
+                                const picked =
+                                    form.location.trim().toLowerCase() ===
+                                    loc.toLowerCase();
+                                return (
+                                    <button
+                                        key={loc}
+                                        type="button"
+                                        onClick={() => {
+                                            setForm({ ...form, location: loc });
+                                            if (errors.location)
+                                                setErrors(
+                                                    ({ location: _l, ...r }) =>
+                                                        r,
+                                                );
+                                        }}
+                                        className={cx(
+                                            'rounded-block border px-2.5 py-1 text-cap font-semibold transition-colors',
+                                            picked
+                                                ? 'border-navy bg-navy text-white'
+                                                : 'border-garis bg-white text-abu hover:border-abu/60 hover:text-navy',
+                                        )}
+                                    >
+                                        {loc}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
                 </Field>
-                <Field label="Plant" htmlFor="rf-plant" optional>
-                    <Input
-                        id="rf-plant"
-                        value={form.plant}
-                        placeholder="Contoh: Plant KIIC"
-                        onChange={(e) =>
-                            setForm({ ...form, plant: e.target.value })
-                        }
-                    />
-                </Field>
-                <Field
-                    label="Kapasitas"
-                    htmlFor="rf-cap"
-                    optional
-                    error={errors.capacity}
-                    hint="Jumlah orang"
-                >
-                    <Input
-                        id="rf-cap"
-                        inputMode="numeric"
-                        value={form.capacity}
-                        invalid={!!errors.capacity}
-                        placeholder="Contoh: 12"
-                        onChange={(e) =>
-                            setForm({
-                                ...form,
-                                capacity: e.target.value.replace(/[^\d]/g, ''),
-                            })
-                        }
-                    />
-                </Field>
-                <fieldset>
-                    <legend className="text-cap mb-1 font-semibold">
-                        Fasilitas{' '}
-                        <span className="text-abu font-normal">· opsional</span>
-                    </legend>
-                    <div className="grid grid-cols-2 gap-x-3">
-                        {FACILITIES.map((f) => (
-                            <Checkbox
-                                key={f}
-                                label={f}
-                                checked={form.facilities.includes(f)}
-                                onChange={(v) =>
-                                    setForm({
-                                        ...form,
-                                        facilities: v
-                                            ? FACILITIES.filter(
-                                                  (x) =>
-                                                      x === f ||
-                                                      form.facilities.includes(
-                                                          x,
-                                                      ),
-                                              )
-                                            : form.facilities.filter(
-                                                  (x) => x !== f,
-                                              ),
-                                    })
-                                }
-                            />
-                        ))}
-                    </div>
-                </fieldset>
                 <button
                     type="submit"
                     className="hidden"
@@ -322,8 +280,8 @@ export default function RuanganPage() {
     return (
         <div>
             <PageHeader
-                title="Ruangan"
-                desc="Data master ruang rapat. Perubahan langsung terlihat di halaman jadwal."
+                title="Data Ruangan"
+                desc="Daftar ruang rapat dan pengelompokan lokasinya. Perubahan langsung tampil di halaman jadwal."
                 actions={
                     <Button
                         variant="primary"
@@ -343,7 +301,7 @@ export default function RuanganPage() {
                     />
                     <Input
                         aria-label="Cari ruangan"
-                        placeholder="Cari nama, lokasi, atau plant"
+                        placeholder="Cari nama atau lokasi"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         className="pl-10"
@@ -392,89 +350,89 @@ export default function RuanganPage() {
                             <tr className="border-garis border-b">
                                 <th className={th}>Nama ruangan</th>
                                 <th className={th}>Lokasi</th>
-                                <th className={th}>Plant</th>
-                                <th className={th}>Kapasitas</th>
-                                <th className={th}>Fasilitas</th>
+                                <th className={th}>Jadwal mendatang</th>
                                 <th className={th}>Status</th>
                                 <th className={cx(th, 'text-right')}>Aksi</th>
                             </tr>
                         </thead>
                         <tbody className="divide-garis divide-y">
-                            {list.map((r) => (
-                                <tr
-                                    key={r.id}
-                                    className={cx(!r.active && 'text-abu')}
-                                >
-                                    <td className={cx(td, 'font-semibold')}>
-                                        {r.name}
-                                    </td>
-                                    <td className={td}>{r.location}</td>
-                                    <td className={td}>{muted(r.plant)}</td>
-                                    <td className={td}>
-                                        {muted(
-                                            r.capacity
-                                                ? `${r.capacity} orang`
-                                                : '',
-                                        )}
-                                    </td>
-                                    <td className={td}>{facilities(r)}</td>
-                                    <td className={td}>{statusLabel(r)}</td>
-                                    <td
-                                        className={cx(
-                                            td,
-                                            'py-1 text-right whitespace-nowrap',
-                                        )}
+                            {list.map((r) => {
+                                const upCount = upcoming(r.id).length;
+                                return (
+                                    <tr
+                                        key={r.id}
+                                        className={cx(!r.active && 'text-abu')}
                                     >
-                                        <Button
-                                            variant="ghost"
-                                            icon={Pencil}
-                                            onClick={() => openForm(r)}
-                                            className="px-3"
+                                        <td className={cx(td, 'font-semibold')}>
+                                            {r.name}
+                                        </td>
+                                        <td className={td}>{r.location}</td>
+                                        <td
+                                            className={cx(
+                                                td,
+                                                'tabular-nums',
+                                                upCount === 0 && 'text-abu',
+                                            )}
                                         >
-                                            Ubah
-                                        </Button>
-                                        {menu(r)}
-                                    </td>
-                                </tr>
-                            ))}
+                                            {upCount > 0
+                                                ? `${upCount} jadwal`
+                                                : 'Tidak ada'}
+                                        </td>
+                                        <td className={td}>{statusLabel(r)}</td>
+                                        <td
+                                            className={cx(
+                                                td,
+                                                'py-1 text-right whitespace-nowrap',
+                                            )}
+                                        >
+                                            <Button
+                                                variant="ghost"
+                                                icon={Pencil}
+                                                onClick={() => openForm(r)}
+                                                className="px-3"
+                                            >
+                                                Ubah
+                                            </Button>
+                                            {menu(r)}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 ) : (
                     <ul className="divide-garis divide-y">
-                        {list.map((r) => (
-                            <li key={r.id} className="px-4 py-3">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
+                        {list.map((r) => {
+                            const upCount = upcoming(r.id).length;
+                            return (
+                                <li
+                                    key={r.id}
+                                    className="flex items-center gap-3 px-4 py-3"
+                                >
+                                    <div className="min-w-0 flex-1">
                                         <p className="font-semibold">
                                             {r.name}
                                         </p>
                                         <p className="text-cap text-abu">
-                                            {r.location} ·{' '}
-                                            {r.plant || 'Plant belum diisi'}
+                                            {r.location}
+                                            {upCount > 0 &&
+                                                ` · ${upCount} jadwal mendatang`}
                                         </p>
+                                        <div className="mt-1">
+                                            {statusLabel(r)}
+                                        </div>
                                     </div>
-                                    {statusLabel(r)}
-                                </div>
-                                <p className="text-cap mt-1">
-                                    <span className="text-abu">Kapasitas:</span>{' '}
-                                    {muted(
-                                        r.capacity ? `${r.capacity} orang` : '',
-                                    )}{' '}
-                                    ·{' '}
-                                    <span className="text-abu">Fasilitas:</span>{' '}
-                                    {facilities(r)}
-                                </p>
-                                <div className="mt-2 flex items-center justify-end gap-1">
                                     <Button
+                                        iconOnly
+                                        variant="ghost"
                                         icon={Pencil}
+                                        aria-label={`Ubah ${r.name}`}
                                         onClick={() => openForm(r)}
-                                    >
-                                        Ubah
-                                    </Button>
+                                    />
                                     {menu(r)}
-                                </div>
-                            </li>
-                        ))}
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </Card>
@@ -493,7 +451,6 @@ export default function RuanganPage() {
             {confirm?.kind === 'deactivate' && target && (
                 <Dialog
                     title={`Nonaktifkan ${target.name}?`}
-                    wide={targetUp.length > 0}
                     onClose={() => setConfirm(null)}
                     footer={
                         <>
@@ -608,7 +565,7 @@ export default function RuanganPage() {
                                         s.toast(
                                             'ok',
                                             'Ruangan dihapus',
-                                            `${target.name} sudah dihapus dari data master.`,
+                                            target.name,
                                         );
                                         setConfirm(null);
                                     }}
@@ -620,7 +577,7 @@ export default function RuanganPage() {
                     >
                         <p>
                             Ruangan ini belum pernah dipakai dan akan dihapus
-                            permanen. Tindakan ini tidak dapat dibatalkan.
+                            dari daftar ruangan.
                         </p>
                     </Dialog>
                 ))}

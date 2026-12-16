@@ -1,78 +1,93 @@
 import type { Booking, Role } from './store';
 
 /**
- * Prioritas dan penanganan bentrok jadwal ruang rapat.
+ * Jenis rapat, urutan prioritas, dan penanganan bentrok jadwal ruang rapat.
  *
- * Aturan prioritas BELUM diputuskan GA. File ini menyiapkan kerangkanya
- * supaya setelah diskusi dengan GA selesai, cukup mengubah PRIORITY_POLICY
- * (atau logika di resolveConflicts) tanpa mengubah alur UI.
- *
- * Perilaku bawaan: 'none' — bentrok selalu ditolak (sama seperti kertas,
- * kotak yang sudah terisi tidak bisa ditimpa).
+ * Daftar jenis rapat dan mode penimpaan dapat diatur langsung oleh GA
+ * di halaman Pengaturan.
  */
-export type Priority = 'normal' | 'tinggi';
-
-export const PRIORITY_LEVELS: {
-    value: Priority;
-    label: string;
+export interface MeetingCategory {
+    id: string;
+    name: string;
+    /** Semakin besar angkanya, semakin tinggi prioritasnya. */
     rank: number;
-}[] = [
-    { value: 'normal', label: 'Normal', rank: 0 },
-    { value: 'tinggi', label: 'Prioritas', rank: 1 },
+}
+
+export const DEFAULT_CATEGORIES: MeetingCategory[] = [
+    { id: 'cat-rutin', name: 'Rapat internal / rutin', rank: 1 },
+    { id: 'cat-lintas', name: 'Koordinasi lintas divisi', rank: 2 },
+    { id: 'cat-tamu', name: 'Tamu / audit eksternal', rank: 3 },
+    { id: 'cat-direksi', name: 'Rapat manajemen / direksi', rank: 4 },
 ];
-
-export const rankOf = (p: Priority) =>
-    PRIORITY_LEVELS.find((l) => l.value === p)?.rank ?? 0;
-
-export const priorityLabel = (p: Priority) =>
-    PRIORITY_LEVELS.find((l) => l.value === p)?.label ?? 'Normal';
 
 export type OverrideMode =
     /** Bentrok selalu ditolak. */
     | 'none'
-    /** Pesanan boleh menimpa bila prioritasnya lebih tinggi dari semua jadwal yang bentrok. */
-    | 'higher-priority';
+    /** Hanya GA yang boleh menimpa jadwal yang prioritas jenis rapatnya lebih rendah. */
+    | 'ga-only'
+    /** Otomatis: siapa saja boleh menimpa bila jenis rapatnya berprioritas lebih tinggi. */
+    | 'auto';
 
-export interface PriorityPolicy {
-    override: OverrideMode;
-    /** Peran yang boleh memilih prioritas selain Normal. */
-    canSetPriority: Role[];
-    /** Peran yang boleh menimpa pesanan lain saat bentrok. */
-    canOverride: Role[];
+export interface PriorityConfig {
+    mode: OverrideMode;
+    categories: MeetingCategory[];
 }
 
-export const PRIORITY_POLICY: PriorityPolicy = {
-    override: 'none',
-    canSetPriority: ['ga'],
-    canOverride: ['ga'],
+export const DEFAULT_PRIORITY: PriorityConfig = {
+    mode: 'auto',
+    categories: DEFAULT_CATEGORIES,
 };
 
-export const canSetPriority = (role: Role) =>
-    PRIORITY_POLICY.override !== 'none' &&
-    PRIORITY_POLICY.canSetPriority.includes(role);
+/** Urutkan kategori dari prioritas tertinggi ke terendah (untuk tampilan admin). */
+export const sortByRankDesc = (cats: MeetingCategory[]) =>
+    [...cats].sort((a, b) => b.rank - a.rank);
+
+/** Urutkan kategori dari prioritas terendah ke tertinggi (untuk pilihan form). */
+export const sortByRankAsc = (cats: MeetingCategory[]) =>
+    [...cats].sort((a, b) => a.rank - b.rank);
+
+export const rankOfCategory = (cats: MeetingCategory[], id: string) =>
+    cats.find((c) => c.id === id)?.rank ?? 0;
+
+export const categoryName = (cats: MeetingCategory[], id: string) =>
+    cats.find((c) => c.id === id)?.name ?? 'Rapat internal / rutin';
+
+export const defaultCategoryId = (cats: MeetingCategory[]) =>
+    sortByRankAsc(cats)[0]?.id ?? DEFAULT_CATEGORIES[0].id;
+
+export function canRoleOverride(config: PriorityConfig, role: Role) {
+    if (config.mode === 'auto') return true;
+    if (config.mode === 'ga-only') return role === 'ga';
+    return false;
+}
 
 export interface ConflictDecision {
-    /** Pesanan boleh disimpan. */
+    /** Jadwal boleh disimpan. */
     allowed: boolean;
-    /** Pesanan lama yang akan ditimpa (kosong bila tidak ada bentrok). */
+    /** Jadwal lama yang akan tertimpa (kosong bila tidak ada bentrok). */
     overrides: Booking[];
-    /** Pesanan yang menghalangi bila allowed = false. */
+    /** Jadwal yang menghalangi bila allowed = false. */
     blockedBy: Booking[];
 }
 
 export function resolveConflicts(
-    candidate: { priority: Priority; role: Role },
+    config: PriorityConfig,
+    candidate: { categoryId: string; role: Role },
     conflicts: Booking[],
 ): ConflictDecision {
     if (conflicts.length === 0)
         return { allowed: true, overrides: [], blockedBy: [] };
 
-    const mayOverride =
-        PRIORITY_POLICY.override === 'higher-priority' &&
-        PRIORITY_POLICY.canOverride.includes(candidate.role) &&
-        conflicts.every((c) => rankOf(candidate.priority) > rankOf(c.priority));
+    if (!canRoleOverride(config, candidate.role))
+        return { allowed: false, overrides: [], blockedBy: conflicts };
 
-    return mayOverride
-        ? { allowed: true, overrides: conflicts, blockedBy: [] }
-        : { allowed: false, overrides: [], blockedBy: conflicts };
+    const myRank = rankOfCategory(config.categories, candidate.categoryId);
+    const higherOrEqual = conflicts.filter(
+        (c) => rankOfCategory(config.categories, c.categoryId) >= myRank,
+    );
+
+    if (higherOrEqual.length > 0)
+        return { allowed: false, overrides: [], blockedBy: conflicts };
+
+    return { allowed: true, overrides: conflicts, blockedBy: [] };
 }

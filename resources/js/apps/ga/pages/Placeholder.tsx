@@ -1,6 +1,6 @@
 import { LogIn, ShieldUser, type LucideIcon } from 'lucide-react';
 import { Button, Card, EmptyState, PageHeader } from '../components/ui';
-import { PERSONA, useStore } from '../lib/store';
+import { useStore } from '../lib/store';
 
 export default function Placeholder({
     title,
@@ -29,10 +29,14 @@ export default function Placeholder({
     );
 }
 
-export function LoginRequired({ title }: { title: string }) {
+export function LoginRequired({
+    title,
+    redirectTo,
+}: {
+    title: string;
+    redirectTo: string;
+}) {
     const s = useStore();
-    const emp = s.userOf(PERSONA.karyawan);
-    const ga = s.userOf(PERSONA.ga);
     return (
         <div>
             <PageHeader title={title} />
@@ -40,38 +44,23 @@ export function LoginRequired({ title }: { title: string }) {
                 <EmptyState
                     icon={LogIn}
                     title={`Masuk untuk mengakses ${title}`}
-                    desc="Ruang Rapat dapat dipakai langsung tanpa login, sedangkan fitur ini memerlukan akun karyawan atau GA."
+                    desc="Silakan masuk dengan akun karyawan atau admin GA untuk membuka halaman ini."
                     action={
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button
                                 variant="primary"
-                                icon={LogIn}
-                                onClick={() => {
-                                    s.setRole('karyawan');
-                                    s.toast(
-                                        'info',
-                                        'Masuk sebagai Karyawan (prototipe)',
-                                        emp
-                                            ? `${emp.name} · ${emp.dept}`
-                                            : undefined,
-                                    );
-                                }}
+                                onClick={() =>
+                                    s.navigate('/sign-in', { redirectTo })
+                                }
                             >
-                                Masuk sebagai Karyawan
+                                Masuk
                             </Button>
                             <Button
-                                onClick={() => {
-                                    s.setRole('ga');
-                                    s.toast(
-                                        'info',
-                                        'Masuk sebagai GA (prototipe)',
-                                        ga
-                                            ? `${ga.name} · ${ga.dept}`
-                                            : undefined,
-                                    );
-                                }}
+                                onClick={() =>
+                                    s.navigate('/sign-up', { redirectTo })
+                                }
                             >
-                                Masuk sebagai GA
+                                Daftar akun karyawan
                             </Button>
                         </div>
                     }
@@ -81,35 +70,30 @@ export function LoginRequired({ title }: { title: string }) {
     );
 }
 
-export function NoAccess() {
+export function NoAccess({ redirectTo }: { redirectTo: string }) {
     const s = useStore();
-    const ga = s.userOf(PERSONA.ga);
     return (
         <Card>
             <EmptyState
                 icon={ShieldUser}
-                title="Halaman ini khusus GA"
+                title="Halaman ini khusus admin GA"
                 desc={
                     s.role === 'tamu'
-                        ? 'Masuk sebagai GA lewat tombol Masuk GA di kanan atas untuk membuka halaman ini.'
-                        : 'Anda masuk sebagai Karyawan. Ganti peran ke GA di menu akun untuk membuka halaman ini.'
+                        ? 'Masuk dengan akun admin GA untuk membuka halaman ini.'
+                        : 'Akun Anda berstatus Karyawan. Halaman ini hanya dapat dibuka oleh admin GA.'
                 }
                 action={
                     <div className="flex flex-wrap justify-center gap-2">
-                        <Button
-                            variant="primary"
-                            icon={LogIn}
-                            onClick={() => {
-                                s.setRole('ga');
-                                s.toast(
-                                    'info',
-                                    'Masuk sebagai GA (prototipe)',
-                                    ga ? `${ga.name} · ${ga.dept}` : undefined,
-                                );
-                            }}
-                        >
-                            Masuk sebagai GA
-                        </Button>
+                        {s.role === 'tamu' && (
+                            <Button
+                                variant="primary"
+                                onClick={() =>
+                                    s.navigate('/sign-in', { redirectTo })
+                                }
+                            >
+                                Masuk sebagai GA
+                            </Button>
+                        )}
                         <Button onClick={() => s.navigate('/dashboard')}>
                             Kembali ke Dashboard
                         </Button>

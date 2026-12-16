@@ -61,6 +61,15 @@ export function addDays(s: string, n: number) {
     d.setDate(d.getDate() + n);
     return isoOf(d);
 }
+export function addMonths(s: string, months: number) {
+    const d = parseIso(s);
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, lastDay));
+    return isoOf(d);
+}
 export const weekdayOf = (s: string) => parseIso(s).getDay();
 export function mondayOf(s: string) {
     const wd = weekdayOf(s);

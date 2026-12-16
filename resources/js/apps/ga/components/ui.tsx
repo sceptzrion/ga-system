@@ -36,8 +36,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<Variant, string> = {
-    primary:
-        'bg-navy text-white shadow-raise hover:bg-navy/90 active:shadow-none',
+    primary: 'bg-navy text-white hover:bg-navy/90 active:bg-navy/95',
     secondary:
         'bg-white text-navy border border-garis hover:border-abu/50 hover:bg-latar',
     ghost: 'text-navy hover:bg-latar',
@@ -77,8 +76,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
 // ---------- Form controls ----------
 
-export const inputCls =
-    'h-11 w-full min-w-0 rounded-btn border border-abu/60 bg-white px-3 text-body text-navy outline-none transition-[border-color,box-shadow] placeholder:text-abu/75 focus:border-navy focus:ring-3 focus:ring-navy/12 read-only:border-garis read-only:bg-latar read-only:text-abu read-only:focus:ring-0 disabled:bg-latar disabled:text-abu';
+const baseFieldCls =
+    'h-11 w-full min-w-0 rounded-btn border border-abu/60 bg-white px-3 text-body text-navy outline-none transition-[border-color,box-shadow] placeholder:text-abu/75 focus:border-navy focus:ring-3 focus:ring-navy/12 disabled:border-garis disabled:bg-latar disabled:text-abu';
+
+/** Catatan: elemen <select> di browser selalu cocok dengan :read-only, jadi kelas read-only hanya dipakai pada input/textarea. */
+export const inputCls = `${baseFieldCls} read-only:border-garis read-only:bg-latar read-only:text-abu read-only:focus:ring-0`;
 
 export const Input = forwardRef<
     HTMLInputElement,
@@ -128,8 +130,9 @@ export function Select({
             <select
                 aria-invalid={invalid || undefined}
                 className={cx(
-                    inputCls,
-                    'cursor-pointer appearance-none pr-10',
+                    baseFieldCls,
+                    'cursor-pointer appearance-none pr-10 hover:border-navy/70',
+                    rest.value === '' && 'text-abu/75',
                     invalid && 'border-err focus:border-err',
                 )}
                 {...rest}
@@ -229,6 +232,48 @@ export function Checkbox({
                 )}
             </span>
         </label>
+    );
+}
+
+export function Switch({
+    checked,
+    onChange,
+    label,
+    desc,
+}: {
+    checked: boolean;
+    onChange: (v: boolean) => void;
+    label: string;
+    desc?: string;
+}) {
+    const id = useId();
+    return (
+        <div className="flex min-h-11 items-start justify-between gap-4">
+            <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+                <span className="text-body block font-semibold">{label}</span>
+                {desc && (
+                    <span className="text-cap text-abu block">{desc}</span>
+                )}
+            </label>
+            <button
+                id={id}
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                onClick={() => onChange(!checked)}
+                className={cx(
+                    'relative mt-0.5 inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150',
+                    checked ? 'border-navy bg-navy' : 'border-abu/50 bg-latar',
+                )}
+            >
+                <span
+                    className={cx(
+                        'pointer-events-none inline-block size-5 rounded-full bg-white shadow-sm transition-transform duration-150',
+                        checked ? 'translate-x-6' : 'translate-x-0.5',
+                    )}
+                />
+            </button>
+        </div>
     );
 }
 
@@ -394,12 +439,10 @@ export function EmptyState({
     action?: ReactNode;
 }) {
     return (
-        <div className="flex flex-col items-center gap-1 px-6 py-12 text-center">
-            <span className="rounded-panel border-garis bg-latar text-abu mb-3 flex size-12 items-center justify-center border">
-                <Icon size={22} aria-hidden />
-            </span>
+        <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
+            <Icon size={24} className="text-abu/70 mb-2" aria-hidden />
             <p className="text-body font-semibold">{title}</p>
-            {desc && <p className="text-cap text-abu max-w-sm">{desc}</p>}
+            {desc && <p className="text-cap text-abu max-w-md">{desc}</p>}
             {action && <div className="mt-4">{action}</div>}
         </div>
     );
@@ -423,7 +466,7 @@ export function Segmented<T extends string>({
             role="radiogroup"
             aria-label={label}
             className={cx(
-                'inline-flex rounded-btn bg-white shadow-[inset_0_0_0_1px_var(--color-garis)]',
+                'inline-flex rounded-btn bg-white p-0.5 shadow-[inset_0_0_0_1px_var(--color-garis)]',
                 className,
             )}
         >
@@ -435,7 +478,7 @@ export function Segmented<T extends string>({
                     aria-checked={value === o.value}
                     onClick={() => onChange(o.value)}
                     className={cx(
-                        'h-11 min-w-0 flex-1 rounded-btn px-3 text-cap font-semibold whitespace-nowrap transition-colors',
+                        'h-10 flex-auto rounded-[5px] px-3.5 text-cap font-semibold whitespace-nowrap transition-colors',
                         value === o.value
                             ? 'bg-navy text-white'
                             : 'text-abu hover:bg-latar hover:text-navy',
@@ -507,7 +550,7 @@ export function RowMenu({
             {open && (
                 <div
                     role="menu"
-                    className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-12 right-0 z-30 w-58 border bg-white p-1 text-left"
+                    className="animate-fade-in rounded-panel border-garis shadow-float absolute top-12 right-0 z-30 w-58 border bg-white p-1 text-left"
                 >
                     {items.map((it) => (
                         <button
@@ -534,7 +577,8 @@ export function RowMenu({
     );
 }
 
-export const th = 'px-4 py-3 text-cap font-semibold text-abu whitespace-nowrap';
+export const th =
+    'bg-latar/60 px-4 py-2.5 text-cap font-semibold text-abu whitespace-nowrap';
 export const td = 'px-4 py-3 align-top';
 
 export const muted = (v: ReactNode, empty = 'Belum diisi') =>
@@ -566,7 +610,7 @@ export function Toasts({ mobile }: { mobile?: boolean }) {
                     <div
                         key={t.id}
                         className={cx(
-                            'pointer-events-auto flex animate-toast-in items-start gap-3 rounded-panel border p-3 shadow-panel',
+                            'pointer-events-auto flex animate-toast-in items-start gap-3 rounded-panel border p-3 shadow-float',
                             tone === 'ok' && 'border-ok/15 bg-ok-bg text-ok',
                             tone === 'err' &&
                                 'border-err/15 bg-err-bg text-err',

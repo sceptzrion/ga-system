@@ -9,13 +9,13 @@ import {
     ChevronDown,
     ChevronRight,
     ClipboardList,
+    Clock,
     Database,
     Ellipsis,
     House,
     LayoutDashboard,
-    Lock,
     LogIn,
-    MapPin,
+    LogOut,
     Settings,
     type LucideIcon,
 } from 'lucide-react';
@@ -35,72 +35,73 @@ interface NavItem {
     icon: LucideIcon;
     path: string;
     prefix: string;
-    locked?: boolean;
     children?: NavChild[];
 }
 
 export const RUANG_CHILDREN: NavChild[] = [
-    { label: 'Jadwal', path: '/ruang-rapat' },
-    { label: 'Kelola jadwal', path: '/ruang-rapat/kelola' },
+    { label: 'Jadwal', path: '/meeting-rooms' },
+    { label: 'Data ruangan', path: '/meeting-rooms/rooms' },
+    { label: 'Kelola jadwal', path: '/meeting-rooms/bookings' },
+    { label: 'Pengaturan ruang', path: '/meeting-rooms/settings' },
 ];
 export const MASTER_CHILDREN: NavChild[] = [
-    { label: 'Ruangan', path: '/master/ruangan' },
-    { label: 'Divisi', path: '/master/divisi' },
-    { label: 'Pengguna', path: '/master/pengguna' },
-    { label: 'Jam operasional', path: '/master/jam' },
+    { label: 'Divisi', path: '/master/departments' },
+    { label: 'Pengguna', path: '/master/users' },
 ];
 
 function useNav(role: Role) {
-    const ops: NavItem[] = [];
-    if (can(role, 'barang'))
-        ops.push({
-            label: 'Barang Masuk/Keluar',
-            icon: ArrowLeftRight,
-            path: '/barang',
-            prefix: '/barang',
-        });
+    const ops: NavItem[] = [
+        {
+            label: 'Ruang Rapat',
+            icon: CalendarDays,
+            path: '/meeting-rooms',
+            prefix: '/meeting-rooms',
+            children: can(role, 'kelola-ruang-rapat')
+                ? RUANG_CHILDREN
+                : undefined,
+        },
+        {
+            label: 'Pemakaian Mobil',
+            icon: Car,
+            path: '/vehicles',
+            prefix: '/vehicles',
+        },
+    ];
     if (can(role, 'atk'))
         ops.push({
             label: 'Inventori ATK',
             icon: ClipboardList,
-            path: '/atk',
-            prefix: '/atk',
+            path: '/stationery',
+            prefix: '/stationery',
         });
-    ops.push({
-        label: 'Ruang Rapat',
-        icon: CalendarDays,
-        path: '/ruang-rapat',
-        prefix: '/ruang-rapat',
-        children: can(role, 'kelola-ruang-rapat') ? RUANG_CHILDREN : undefined,
-    });
-    ops.push({
-        label: 'Pemakaian Mobil',
-        icon: Car,
-        path: '/mobil',
-        prefix: '/mobil',
-        locked: !can(role, 'mobil'),
-    });
+    if (can(role, 'barang'))
+        ops.push({
+            label: 'Barang Masuk/Keluar',
+            icon: ArrowLeftRight,
+            path: '/goods',
+            prefix: '/goods',
+        });
 
     const admin: NavItem[] = can(role, 'administrasi')
         ? [
               {
                   label: 'Data Master',
                   icon: Database,
-                  path: '/master/ruangan',
+                  path: '/master/departments',
                   prefix: '/master',
                   children: MASTER_CHILDREN,
               },
               {
                   label: 'Laporan',
                   icon: ChartColumn,
-                  path: '/laporan',
-                  prefix: '/laporan',
+                  path: '/reports',
+                  prefix: '/reports',
               },
               {
-                  label: 'Pengaturan',
+                  label: 'Pengaturan Sistem',
                   icon: Settings,
-                  path: '/pengaturan',
-                  prefix: '/pengaturan',
+                  path: '/system-settings',
+                  prefix: '/system-settings',
               },
           ]
         : [];
@@ -154,9 +155,9 @@ function SideLink({
                 }}
                 aria-current={inSection && !item.children ? 'page' : undefined}
                 className={cx(
-                    'flex h-11 items-center gap-3 rounded-menu px-3 text-body transition-[background-color,box-shadow,color] duration-150',
+                    'flex h-10 items-center gap-3 rounded-menu px-3 text-body transition-colors duration-150',
                     inSection
-                        ? 'bg-navy font-semibold text-white shadow-raise'
+                        ? 'bg-navy font-semibold text-white'
                         : 'text-navy hover:bg-latar',
                 )}
             >
@@ -166,13 +167,6 @@ function SideLink({
                     className={inSection ? 'text-white' : 'text-abu'}
                 />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {item.locked && (
-                    <Lock
-                        size={14}
-                        aria-label="Perlu masuk"
-                        className={inSection ? 'text-white/80' : 'text-abu'}
-                    />
-                )}
             </a>
             {item.children && inSection && (
                 <ul className="mt-1 mb-1 flex flex-col gap-1 pl-8">
@@ -188,7 +182,7 @@ function SideLink({
                                     }}
                                     aria-current={active ? 'page' : undefined}
                                     className={cx(
-                                        'flex h-11 items-center rounded-menu px-3 text-body transition-colors',
+                                        'flex h-10 items-center rounded-menu px-3 text-body transition-colors',
                                         active
                                             ? 'bg-latar font-semibold text-navy'
                                             : 'text-abu hover:bg-latar hover:text-navy',
@@ -226,7 +220,7 @@ export function Sidebar() {
                 <ul className="flex flex-col gap-1">
                     <SideLink item={dash} route={s.route} onGo={s.navigate} />
                 </ul>
-                <p className="text-cap text-abu mt-6 mb-2 px-3 font-semibold">
+                <p className="text-abu/80 mt-6 mb-1.5 px-3 text-[11px] font-semibold tracking-wider uppercase">
                     Operasional GA
                 </p>
                 <ul className="flex flex-col gap-1">
@@ -241,7 +235,7 @@ export function Sidebar() {
                 </ul>
                 {admin.length > 0 && (
                     <>
-                        <p className="text-cap text-abu mt-6 mb-2 px-3 font-semibold">
+                        <p className="text-abu/80 mt-6 mb-1.5 px-3 text-[11px] font-semibold tracking-wider uppercase">
                             Administrasi
                         </p>
                         <ul className="flex flex-col gap-1">
@@ -285,11 +279,12 @@ function usePopover() {
 }
 
 function isRouteAllowed(role: Role, route: string) {
-    if (route === '/dashboard' || route === '/ruang-rapat') return true;
-    if (route === '/mobil') return can(role, 'mobil');
-    if (route === '/barang') return can(role, 'barang');
-    if (route === '/atk') return can(role, 'atk');
-    if (route === '/ruang-rapat/kelola') return can(role, 'kelola-ruang-rapat');
+    if (route === '/dashboard' || route === '/meeting-rooms') return true;
+    if (route === '/vehicles') return can(role, 'mobil');
+    if (route === '/goods') return can(role, 'barang');
+    if (route === '/stationery') return can(role, 'atk');
+    if (route.startsWith('/meeting-rooms/'))
+        return can(role, 'kelola-ruang-rapat');
     return can(role, 'administrasi');
 }
 
@@ -306,26 +301,22 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
         {
             role: 'karyawan',
             title: 'Karyawan',
-            sub: emp
-                ? `${emp.name} · ${emp.dept} (Ruang Rapat & Mobil)`
-                : 'Ruang Rapat & Mobil',
+            sub: emp ? `${emp.name} · ${emp.dept}` : 'Ruang Rapat & Mobil',
         },
         {
             role: 'ga',
             title: 'GA (admin)',
-            sub: ga
-                ? `${ga.name} · ${ga.dept} (Semua fitur & Administrasi)`
-                : 'Semua fitur & Administrasi',
+            sub: ga ? `${ga.name} · ${ga.dept}` : 'Semua fitur & Administrasi',
         },
     ];
     return (
         <div>
             <p className="text-cap text-abu mb-1 px-1 font-semibold">
-                Mode akses (prototipe)
+                Ganti cepat (prototipe)
             </p>
             <div
                 role="radiogroup"
-                aria-label="Mode akses"
+                aria-label="Ganti cepat peran"
                 className="flex flex-col gap-1"
             >
                 {options.map((o) => {
@@ -352,14 +343,14 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
                                 onDone?.();
                             }}
                             className={cx(
-                                'flex min-h-11 items-center gap-3 rounded-menu px-3 py-2 text-left transition-colors',
+                                'flex min-h-10 items-center gap-3 rounded-menu px-3 py-1.5 text-left transition-colors',
                                 active
                                     ? 'bg-navy text-white'
                                     : 'hover:bg-latar',
                             )}
                         >
                             <span className="min-w-0 flex-1">
-                                <span className="text-body block font-semibold">
+                                <span className="text-cap block font-semibold">
                                     {o.title}
                                 </span>
                                 <span
@@ -371,7 +362,7 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
                                     {o.sub}
                                 </span>
                             </span>
-                            {active && <Check size={18} aria-hidden />}
+                            {active && <Check size={16} aria-hidden />}
                         </button>
                     );
                 })}
@@ -402,7 +393,7 @@ function useNotifications() {
         .forEach((h) => {
             items.push({
                 id: h.id,
-                title: `Jadwal "${h.snap.agenda}" ${h.action === 'ditimpa' ? 'ditimpa' : 'dibatalkan'} oleh ${h.actor.name}`,
+                title: `Jadwal "${h.snap.agenda}" ${h.action === 'ditimpa' ? 'dipindahkan' : 'dibatalkan'} oleh ${h.actor.name}`,
                 desc: `${s.roomName(h.snap.roomId)} · ${fmtDayMed(h.snap.date)} · ${fmtStamp(h.at)}${h.reason ? ` · Alasan: ${h.reason}` : ''}`,
             });
         });
@@ -444,7 +435,7 @@ function Notifications() {
                 <Bell size={20} aria-hidden />
             </button>
             {open && (
-                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-13 right-0 z-50 w-85 border bg-white p-2">
+                <div className="animate-fade-in rounded-panel border-garis shadow-float absolute top-13 right-0 z-50 w-85 border bg-white p-2">
                     <p className="text-panel px-3 pt-2 pb-1 font-semibold">
                         Notifikasi
                     </p>
@@ -480,25 +471,14 @@ function AccountMenu() {
     const { open, setOpen, ref } = usePopover();
     if (!s.me) {
         return (
-            <div ref={ref} className="relative">
-                <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpen(!open)}
-                    className={cx(
-                        'inline-flex h-11 items-center gap-2 rounded-btn border border-garis bg-white px-4 text-body font-semibold text-navy transition-colors hover:border-abu/50 hover:bg-latar',
-                        open && 'bg-latar',
-                    )}
-                >
-                    <LogIn size={18} aria-hidden />
-                    Masuk GA
-                </button>
-                {open && (
-                    <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-13 right-0 z-50 w-80 border bg-white p-3">
-                        <RoleSwitch onDone={() => setOpen(false)} />
-                    </div>
-                )}
-            </div>
+            <button
+                type="button"
+                onClick={() => s.navigate('/sign-in', { redirectTo: s.route })}
+                className="border-garis text-navy hover:border-abu/50 hover:bg-latar rounded-btn text-body inline-flex h-11 items-center gap-2 border bg-white px-4 font-semibold transition-colors"
+            >
+                <LogIn size={18} aria-hidden />
+                Masuk
+            </button>
         );
     }
     const me = s.me;
@@ -526,15 +506,38 @@ function AccountMenu() {
                 <ChevronDown size={16} className="text-abu" aria-hidden />
             </button>
             {open && (
-                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-13 right-0 z-50 w-80 border bg-white p-2">
+                <div className="animate-fade-in rounded-panel border-garis shadow-float absolute top-13 right-0 z-50 w-80 border bg-white p-2">
                     <div className="flex items-center gap-3 px-2 pt-2 pb-3">
                         <Avatar name={me.name} size={40} />
                         <div className="min-w-0">
                             <p className="text-body font-semibold">{me.name}</p>
                             <p className="text-cap text-abu">
-                                Divisi {me.dept}
+                                {me.employeeId} · Divisi {me.dept}
+                            </p>
+                            <p className="text-cap text-abu truncate">
+                                {me.email}
                             </p>
                         </div>
+                    </div>
+                    <div className="border-garis border-t pt-2 pb-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                s.logout();
+                                if (!isRouteAllowed('tamu', s.route))
+                                    s.navigate('/dashboard');
+                                s.toast('info', 'Anda telah keluar');
+                                setOpen(false);
+                            }}
+                            className="rounded-menu text-body text-navy hover:bg-latar flex h-11 w-full items-center gap-3 px-3 font-semibold"
+                        >
+                            <LogOut
+                                size={18}
+                                className="text-abu"
+                                aria-hidden
+                            />
+                            Keluar
+                        </button>
                     </div>
                     <div className="border-garis border-t pt-2">
                         <RoleSwitch onDone={() => setOpen(false)} />
@@ -542,6 +545,31 @@ function AccountMenu() {
                 </div>
             )}
         </div>
+    );
+}
+
+function formatClock(d: Date) {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`;
+}
+
+function LiveClock() {
+    const [time, setTime] = useState(() => formatClock(new Date()));
+    useEffect(() => {
+        const id = window.setInterval(
+            () => setTime(formatClock(new Date())),
+            1000,
+        );
+        return () => window.clearInterval(id);
+    }, []);
+    return (
+        <span
+            aria-label={`Waktu saat ini ${time}`}
+            className="text-body text-abu mr-2 flex items-center gap-2 tabular-nums"
+        >
+            <Clock size={16} aria-hidden />
+            {time}
+        </span>
     );
 }
 
@@ -569,10 +597,7 @@ export function TopBar({ crumbs }: { crumbs: string[] }) {
                 </ol>
             </nav>
             <div className="flex items-center gap-2">
-                <span className="text-body text-abu mr-2 flex items-center gap-2">
-                    <MapPin size={16} aria-hidden />
-                    Plant KIIC
-                </span>
+                <LiveClock />
                 {s.me && <Notifications />}
                 <AccountMenu />
             </div>
@@ -615,12 +640,12 @@ export function MobileHeader() {
                     <button
                         type="button"
                         onClick={() =>
-                            window.dispatchEvent(new Event('open-more'))
+                            s.navigate('/sign-in', { redirectTo: s.route })
                         }
-                        className="rounded-btn border-garis text-navy active:bg-latar text-cap inline-flex h-11 items-center gap-2 border bg-white px-3 font-semibold"
+                        className="rounded-btn border-garis text-navy active:bg-latar text-cap inline-flex h-11 items-center gap-2 border bg-white px-3.5 font-semibold"
                     >
                         <LogIn size={16} aria-hidden />
-                        Masuk GA
+                        Masuk
                     </button>
                 )}
             </header>
@@ -722,16 +747,21 @@ export function BottomNav() {
         {
             label: 'Ruang',
             icon: CalendarDays,
-            path: '/ruang-rapat',
-            active: r.startsWith('/ruang-rapat'),
+            path: '/meeting-rooms',
+            active: r.startsWith('/meeting-rooms'),
         },
-        { label: 'Mobil', icon: Car, path: '/mobil', active: r === '/mobil' },
+        {
+            label: 'Mobil',
+            icon: Car,
+            path: '/vehicles',
+            active: r === '/vehicles',
+        },
         {
             label: 'Lainnya',
             icon: Ellipsis,
             active:
-                !['/dashboard', '/mobil'].includes(r) &&
-                !r.startsWith('/ruang-rapat'),
+                !['/dashboard', '/vehicles'].includes(r) &&
+                !r.startsWith('/meeting-rooms'),
         },
     ];
     const go = (p: string) => {
@@ -761,7 +791,7 @@ export function BottomNav() {
                                 className={cx(
                                     'flex h-8 w-14 items-center justify-center rounded-menu transition-colors',
                                     it.active
-                                        ? 'bg-navy text-white shadow-raise'
+                                        ? 'bg-navy text-white'
                                         : 'text-abu',
                                 )}
                             >
@@ -789,26 +819,56 @@ export function BottomNav() {
                     >
                         <div className="flex flex-col gap-5">
                             {s.me ? (
-                                <div className="rounded-panel border-garis flex items-center gap-3 border p-3">
-                                    <Avatar name={s.me.name} size={40} />
-                                    <div className="min-w-0">
-                                        <p className="text-body font-semibold">
-                                            {s.me.name}
-                                        </p>
-                                        <p className="text-cap text-abu">
-                                            {s.me.dept} · Plant KIIC
-                                        </p>
+                                <div className="rounded-panel border-garis flex items-center justify-between gap-3 border p-3">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                        <Avatar name={s.me.name} size={40} />
+                                        <div className="min-w-0">
+                                            <p className="text-body font-semibold">
+                                                {s.me.name}
+                                            </p>
+                                            <p className="text-cap text-abu">
+                                                {s.me.employeeId} · {s.me.dept}
+                                            </p>
+                                        </div>
                                     </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            s.logout();
+                                            setMore(false);
+                                            if (
+                                                !isRouteAllowed('tamu', s.route)
+                                            )
+                                                s.navigate('/dashboard');
+                                            s.toast(
+                                                'info',
+                                                'Anda telah keluar',
+                                            );
+                                        }}
+                                        className="rounded-btn border-garis text-cap text-navy inline-flex h-10 items-center gap-1.5 border px-3 font-semibold"
+                                    >
+                                        <LogOut size={15} aria-hidden />
+                                        Keluar
+                                    </button>
                                 </div>
                             ) : (
-                                <div className="rounded-panel border-garis bg-latar border p-3">
-                                    <p className="text-body font-semibold">
-                                        Mode tanpa login
-                                    </p>
-                                    <p className="text-cap text-abu">
-                                        Ruang Rapat terbuka langsung · Plant
-                                        KIIC
-                                    </p>
+                                <div className="rounded-panel border-garis bg-latar flex items-center justify-between gap-3 border p-3">
+                                    <div className="min-w-0">
+                                        <p className="text-body font-semibold">
+                                            Belum masuk
+                                        </p>
+                                        <p className="text-cap text-abu">
+                                            Ruang Rapat terbuka langsung.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => go('/sign-in')}
+                                        className="rounded-btn bg-navy text-cap inline-flex h-10 shrink-0 items-center gap-1.5 px-3.5 font-semibold text-white"
+                                    >
+                                        <LogIn size={15} aria-hidden />
+                                        Masuk
+                                    </button>
                                 </div>
                             )}
                             {showOpsExtra && (
@@ -817,22 +877,42 @@ export function BottomNav() {
                                         Operasional GA
                                     </p>
                                     <ul className="flex flex-col gap-1">
-                                        {can(s.role, 'barang') && (
-                                            <MoreLink
-                                                icon={ArrowLeftRight}
-                                                label="Barang Masuk/Keluar"
-                                                active={r === '/barang'}
-                                                onClick={() => go('/barang')}
-                                            />
-                                        )}
                                         {can(s.role, 'atk') && (
                                             <MoreLink
                                                 icon={ClipboardList}
                                                 label="Inventori ATK"
-                                                active={r === '/atk'}
-                                                onClick={() => go('/atk')}
+                                                active={r === '/stationery'}
+                                                onClick={() =>
+                                                    go('/stationery')
+                                                }
                                             />
                                         )}
+                                        {can(s.role, 'barang') && (
+                                            <MoreLink
+                                                icon={ArrowLeftRight}
+                                                label="Barang Masuk/Keluar"
+                                                active={r === '/goods'}
+                                                onClick={() => go('/goods')}
+                                            />
+                                        )}
+                                    </ul>
+                                </div>
+                            )}
+                            {can(s.role, 'kelola-ruang-rapat') && (
+                                <div>
+                                    <p className="text-cap text-abu mb-1 px-1 font-semibold">
+                                        Ruang Rapat (GA)
+                                    </p>
+                                    <ul className="flex flex-col gap-1">
+                                        {RUANG_CHILDREN.slice(1).map((c) => (
+                                            <MoreLink
+                                                key={c.path}
+                                                icon={CalendarDays}
+                                                label={c.label}
+                                                active={r === c.path}
+                                                onClick={() => go(c.path)}
+                                            />
+                                        ))}
                                     </ul>
                                 </div>
                             )}
@@ -842,14 +922,6 @@ export function BottomNav() {
                                         Administrasi
                                     </p>
                                     <ul className="flex flex-col gap-1">
-                                        <MoreLink
-                                            icon={CalendarDays}
-                                            label="Kelola jadwal"
-                                            active={r === '/ruang-rapat/kelola'}
-                                            onClick={() =>
-                                                go('/ruang-rapat/kelola')
-                                            }
-                                        />
                                         {MASTER_CHILDREN.map((c) => (
                                             <MoreLink
                                                 key={c.path}
@@ -862,14 +934,16 @@ export function BottomNav() {
                                         <MoreLink
                                             icon={ChartColumn}
                                             label="Laporan"
-                                            active={r === '/laporan'}
-                                            onClick={() => go('/laporan')}
+                                            active={r === '/reports'}
+                                            onClick={() => go('/reports')}
                                         />
                                         <MoreLink
                                             icon={Settings}
-                                            label="Pengaturan"
-                                            active={r === '/pengaturan'}
-                                            onClick={() => go('/pengaturan')}
+                                            label="Pengaturan Sistem"
+                                            active={r === '/system-settings'}
+                                            onClick={() =>
+                                                go('/system-settings')
+                                            }
                                         />
                                     </ul>
                                 </div>

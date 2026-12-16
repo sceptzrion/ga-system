@@ -23,10 +23,13 @@ import { isEnded, useStore, type AccountRole, type User } from '../lib/store';
 interface UserForm {
     id?: string;
     name: string;
+    employeeId: string;
+    email: string;
     dept: string;
     role: AccountRole;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const roleLabel = (r: AccountRole) => (r === 'ga' ? 'GA (admin)' : 'Karyawan');
 
 export default function PenggunaPage() {
@@ -46,6 +49,8 @@ export default function PenggunaPage() {
                 (fs === 'all' || (fs === 'aktif' ? u.active : !u.active)) &&
                 (!query ||
                     u.name.toLowerCase().includes(query) ||
+                    u.employeeId.toLowerCase().includes(query) ||
+                    u.email.toLowerCase().includes(query) ||
                     u.dept.toLowerCase().includes(query)),
         )
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -54,8 +59,21 @@ export default function PenggunaPage() {
         setErrors({});
         setForm(
             u
-                ? { id: u.id, name: u.name, dept: u.dept, role: u.role }
-                : { name: '', dept: '', role: 'karyawan' },
+                ? {
+                      id: u.id,
+                      name: u.name,
+                      employeeId: u.employeeId,
+                      email: u.email,
+                      dept: u.dept,
+                      role: u.role,
+                  }
+                : {
+                      name: '',
+                      employeeId: '',
+                      email: '',
+                      dept: '',
+                      role: 'karyawan',
+                  },
         );
     };
 
@@ -63,11 +81,37 @@ export default function PenggunaPage() {
         if (!form) return;
         const e: Record<string, string> = {};
         const name = form.name.trim().replace(/\s+/g, ' ');
+        const employeeId = form.employeeId.trim().toUpperCase();
+        const email = form.email.trim().toLowerCase();
         if (!name) e.name = 'Nama wajib diisi.';
-        if (!form.dept) e.dept = 'Pilih bagian.';
+        if (!employeeId) e.employeeId = 'NPK / ID karyawan wajib diisi.';
+        else if (
+            s.users.some(
+                (u) =>
+                    u.id !== form.id &&
+                    u.employeeId.toLowerCase() === employeeId.toLowerCase(),
+            )
+        )
+            e.employeeId = 'NPK ini sudah dipakai pengguna lain.';
+        if (!email) e.email = 'Email wajib diisi.';
+        else if (!EMAIL_RE.test(email)) e.email = 'Format email belum valid.';
+        else if (
+            s.users.some(
+                (u) => u.id !== form.id && u.email.toLowerCase() === email,
+            )
+        )
+            e.email = 'Email ini sudah dipakai pengguna lain.';
+        if (!form.dept) e.dept = 'Pilih divisi.';
         setErrors(e);
         if (Object.keys(e).length) return;
-        s.saveUser({ id: form.id, name, dept: form.dept, role: form.role });
+        s.saveUser({
+            id: form.id,
+            name,
+            employeeId,
+            email,
+            dept: form.dept,
+            role: form.role,
+        });
         s.toast(
             'ok',
             form.id ? 'Data pengguna disimpan' : 'Pengguna ditambahkan',
@@ -158,7 +202,40 @@ export default function PenggunaPage() {
                     />
                 </Field>
                 <Field
-                    label="Bagian"
+                    label="NPK / ID karyawan"
+                    htmlFor="uf-empid"
+                    required
+                    error={errors.employeeId}
+                >
+                    <Input
+                        id="uf-empid"
+                        value={form.employeeId}
+                        invalid={!!errors.employeeId}
+                        placeholder="Contoh: FSI-1042"
+                        onChange={(e) =>
+                            setForm({ ...form, employeeId: e.target.value })
+                        }
+                    />
+                </Field>
+                <Field
+                    label="Email"
+                    htmlFor="uf-email"
+                    required
+                    error={errors.email}
+                >
+                    <Input
+                        id="uf-email"
+                        type="email"
+                        value={form.email}
+                        invalid={!!errors.email}
+                        placeholder="nama@fujiseat.co.id"
+                        onChange={(e) =>
+                            setForm({ ...form, email: e.target.value })
+                        }
+                    />
+                </Field>
+                <Field
+                    label="Divisi"
                     htmlFor="uf-dept"
                     required
                     error={errors.dept}
@@ -171,7 +248,7 @@ export default function PenggunaPage() {
                             setForm({ ...form, dept: e.target.value })
                         }
                     >
-                        <option value="">Pilih bagian</option>
+                        <option value="">Pilih divisi</option>
                         {[
                             ...new Set([
                                 ...s.deptNames,
@@ -266,7 +343,7 @@ export default function PenggunaPage() {
         <div>
             <PageHeader
                 title="Pengguna"
-                desc="Karyawan yang dapat memakai GA System beserta perannya."
+                desc="Akun login untuk Pemakaian Mobil (Karyawan) dan pengelolaan sistem oleh admin GA."
                 actions={
                     <Button
                         variant="primary"
@@ -286,7 +363,7 @@ export default function PenggunaPage() {
                     />
                     <Input
                         aria-label="Cari pengguna"
-                        placeholder="Cari nama atau bagian"
+                        placeholder="Cari nama, NPK, email, atau divisi"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         className="pl-10"
@@ -317,7 +394,8 @@ export default function PenggunaPage() {
                         <thead>
                             <tr className="border-garis border-b">
                                 <th className={th}>Nama</th>
-                                <th className={th}>Bagian</th>
+                                <th className={th}>NPK</th>
+                                <th className={th}>Divisi</th>
                                 <th className={th}>Peran</th>
                                 <th className={th}>Status</th>
                                 <th className={cx(th, 'text-right')}>Aksi</th>
@@ -337,6 +415,17 @@ export default function PenggunaPage() {
                                                 (Anda)
                                             </span>
                                         )}
+                                        <span className="text-cap text-abu block font-normal">
+                                            {u.email}
+                                        </span>
+                                    </td>
+                                    <td
+                                        className={cx(
+                                            td,
+                                            'whitespace-nowrap tabular-nums',
+                                        )}
+                                    >
+                                        {u.employeeId}
                                     </td>
                                     <td className={td}>{u.dept}</td>
                                     <td className={td}>{roleLabel(u.role)}</td>
@@ -379,7 +468,11 @@ export default function PenggunaPage() {
                                         )}
                                     </p>
                                     <p className="text-cap text-abu">
-                                        {u.dept} · {roleLabel(u.role)}
+                                        {u.employeeId} · {u.dept} ·{' '}
+                                        {roleLabel(u.role)}
+                                    </p>
+                                    <p className="text-cap text-abu truncate">
+                                        {u.email}
                                     </p>
                                     <div className="mt-1">{statusLabel(u)}</div>
                                 </div>
