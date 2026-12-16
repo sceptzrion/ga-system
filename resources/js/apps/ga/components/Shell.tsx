@@ -100,11 +100,11 @@ function useNav(role: Role) {
 function Brand({ compact }: { compact?: boolean }) {
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <span className="rounded-btn border-garis flex size-10 shrink-0 items-center justify-center border bg-white">
+            <span className="flex size-10 shrink-0 items-center justify-center">
                 <img
                     src="/logo-fuji-seat.png"
                     alt="Logo Fuji Seat Indonesia"
-                    className="size-7 object-contain"
+                    className="size-9 object-contain"
                 />
             </span>
             <div className="min-w-0 leading-tight">
@@ -116,7 +116,7 @@ function Brand({ compact }: { compact?: boolean }) {
                 >
                     GA System
                 </p>
-                <p className="text-cap text-abu">Fuji Seat Indonesia</p>
+                <p className="text-cap text-abu">PT Fuji Seat Indonesia</p>
             </div>
         </div>
     );
