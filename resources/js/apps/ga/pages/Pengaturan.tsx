@@ -106,7 +106,8 @@ export default function PengaturanPage() {
                         <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                             <div>
                                 <p className="text-abu font-semibold">
-                                    Pemakaian Mobil, Inventori ATK, & Barang
+                                    Kendaraan Operasional, Inventori ATK, &
+                                    Barang
                                 </p>
                                 <p className="text-cap text-abu">
                                     Tersedia setelah masing-masing modul

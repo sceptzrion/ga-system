@@ -124,7 +124,7 @@ export default function Dashboard() {
                                     className="text-abu"
                                     aria-hidden
                                 />
-                                Pemakaian Mobil
+                                Kendaraan Operasional
                             </h2>
                             <p className="text-cap text-abu mt-1.5">
                                 Pengajuan dan jadwal penggunaan kendaraan dinas
@@ -133,7 +133,7 @@ export default function Dashboard() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                             <Button onClick={() => s.navigate('/vehicles')}>
-                                Buka Pemakaian Mobil
+                                Buka Kendaraan Operasional
                             </Button>
                         </div>
                     </div>

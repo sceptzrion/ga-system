@@ -4,7 +4,7 @@ import type { Role } from './store';
  * Hak akses per peran. Sidebar, dashboard, dan penjaga rute membaca tabel ini.
  *
  * - tamu  : tanpa login. Hanya Ruang Rapat (lihat jadwal, jadwalkan, ubah, batal).
- * - user  : login. Ruang Rapat dan Pemakaian Mobil.
+ * - user  : login. Ruang Rapat dan Kendaraan Operasional.
  * - admin : login. Semua 4 fitur operasional + Administrasi.
  *
  * Catatan: mekanisme login sebenarnya belum diputuskan IT.

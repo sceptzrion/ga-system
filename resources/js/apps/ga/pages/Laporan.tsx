@@ -43,7 +43,7 @@ type Preset = 'minggu' | 'bulan' | 'bulan-lalu' | 'custom';
 
 const MODULES: { value: ReportModule; label: string }[] = [
     { value: 'ruang', label: 'Ruang Rapat' },
-    { value: 'mobil', label: 'Pemakaian Mobil' },
+    { value: 'mobil', label: 'Kendaraan Operasional' },
     { value: 'atk', label: 'Inventori ATK' },
     { value: 'barang', label: 'Barang Masuk/Keluar' },
 ];

@@ -271,7 +271,7 @@ export default function PenggunaPage() {
                                 [
                                     'user',
                                     'User',
-                                    'Akses Ruang Rapat dan pengajuan Pemakaian Mobil.',
+                                    'Akses Ruang Rapat dan pengajuan Kendaraan Operasional.',
                                 ],
                                 [
                                     'admin',

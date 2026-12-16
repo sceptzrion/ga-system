@@ -61,7 +61,7 @@ function useNav(role: Role) {
                 : undefined,
         },
         {
-            label: 'Pemakaian Mobil',
+            label: 'Kendaraan Operasional',
             icon: Car,
             path: '/vehicles',
             prefix: '/vehicles',
@@ -309,7 +309,7 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
         {
             role: 'user',
             title: 'User',
-            sub: emp ? `${emp.name} · ${emp.dept}` : 'Ruang Rapat & Mobil',
+            sub: emp ? `${emp.name} · ${emp.dept}` : 'Ruang Rapat & Kendaraan',
         },
         {
             role: 'admin',
@@ -773,7 +773,7 @@ export function BottomNav() {
             active: r.startsWith('/meeting-rooms'),
         },
         {
-            label: 'Mobil',
+            label: 'Kendaraan',
             icon: Car,
             path: '/vehicles',
             active: r === '/vehicles',

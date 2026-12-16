@@ -63,9 +63,9 @@ const ROUTES: Record<
         el: () => <PengaturanRuangPage />,
     },
     '/vehicles': {
-        crumbs: ['Pemakaian Mobil'],
+        crumbs: ['Kendaraan Operasional'],
         feature: 'mobil',
-        el: () => <Placeholder title="Pemakaian Mobil" icon={Car} />,
+        el: () => <Placeholder title="Kendaraan Operasional" icon={Car} />,
     },
     '/stationery': {
         crumbs: ['Inventori ATK'],
