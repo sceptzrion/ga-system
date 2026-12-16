@@ -455,27 +455,27 @@ function buildSeed(): Db {
             active: true,
         },
         {
-            id: 'r-quality',
-            name: 'Meeting Quality',
-            location: 'Quality',
-            active: true,
-        },
-        {
             id: 'r-training-1',
             name: 'Training 1',
-            location: 'Training',
+            location: 'Office 2',
             active: true,
         },
         {
             id: 'r-training-2',
             name: 'Training 2',
-            location: 'Training',
+            location: 'Office 2',
             active: true,
         },
         {
             id: 'r-training-3',
             name: 'Training 3',
-            location: 'Training',
+            location: 'Office 2',
+            active: true,
+        },
+        {
+            id: 'r-quality',
+            name: 'Meeting Quality',
+            location: 'Quality',
             active: true,
         },
     ];

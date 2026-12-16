@@ -217,7 +217,7 @@ export default function RuanganPage() {
                         id="rf-loc"
                         value={form.location}
                         invalid={!!errors.location}
-                        placeholder="Contoh: Office 1, Quality, Training"
+                        placeholder="Contoh: Office 1, Office 2, Quality"
                         onChange={(e) => {
                             setForm({ ...form, location: e.target.value });
                             if (errors.location)
