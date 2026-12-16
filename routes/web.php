@@ -2,8 +2,8 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
-Route::view('/ga', 'ga')->name('ga');
+Route::view('/', 'ga')->name('home');
+Route::redirect('/ga', '/')->name('ga');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
