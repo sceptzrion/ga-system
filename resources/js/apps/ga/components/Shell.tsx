@@ -22,7 +22,14 @@ import {
 import { can } from '../lib/access';
 import { useNow } from '../lib/hooks';
 import { PERSONA, toUrl, useStore, type Role } from '../lib/store';
-import { addDays, fmtDayMed, fmtRange, fmtStamp } from '../lib/time';
+import {
+    addDays,
+    fmtDayMed,
+    fmtLong,
+    fmtRange,
+    fmtStamp,
+    isoOf,
+} from '../lib/time';
 import { PanelFrame, Sheet } from './Panels';
 import { Avatar, cx } from './ui';
 
@@ -576,22 +583,25 @@ function formatClock(d: Date) {
 }
 
 function LiveClock() {
-    const [time, setTime] = useState(() => formatClock(new Date()));
+    const [now, setNow] = useState(() => new Date());
     useEffect(() => {
-        const id = window.setInterval(
-            () => setTime(formatClock(new Date())),
-            1000,
-        );
+        const id = window.setInterval(() => setNow(new Date()), 1000);
         return () => window.clearInterval(id);
     }, []);
+    const dateText = fmtLong(isoOf(now));
+    const time = formatClock(now);
     return (
-        <span
-            aria-label={`Waktu saat ini ${time}`}
-            className="text-body text-abu mr-2 flex items-center gap-2 tabular-nums"
+        <div
+            aria-label={`${dateText}, pukul ${time}`}
+            className="text-cap text-abu mr-2 flex items-center gap-2 whitespace-nowrap tabular-nums"
         >
-            <Clock size={16} aria-hidden />
-            {time}
-        </span>
+            <span>{dateText}</span>
+            <span aria-hidden>·</span>
+            <span className="text-body text-navy flex items-center gap-1.5 font-medium">
+                <Clock size={15} className="text-abu" aria-hidden />
+                {time}
+            </span>
+        </div>
     );
 }
 

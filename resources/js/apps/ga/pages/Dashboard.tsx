@@ -9,9 +9,8 @@ import {
 } from 'lucide-react';
 import { Button, Card, CardHeader, PageHeader } from '../components/ui';
 import { can } from '../lib/access';
-import { useNow } from '../lib/hooks';
 import { ALL_DAYS, groupRoomsByLocation, useStore } from '../lib/store';
-import { DAY_NAMES, fmtLong, fmtRange } from '../lib/time';
+import { DAY_NAMES, fmtRange } from '../lib/time';
 
 function formatOpsSummary(
     days: number[],
@@ -33,7 +32,6 @@ function formatOpsSummary(
 
 export default function Dashboard() {
     const s = useStore();
-    const now = useNow();
     const isGa = can(s.role, 'administrasi');
     const activeRooms = s.rooms.filter((r) => r.active);
     const roomGroups = groupRoomsByLocation(s.rooms);
@@ -72,10 +70,7 @@ export default function Dashboard() {
 
     return (
         <div className="flex max-w-5xl flex-col gap-5">
-            <PageHeader
-                title="Dashboard"
-                desc={`PT Fuji Seat Indonesia · ${fmtLong(now.date)}`}
-            />
+            <PageHeader title="Dashboard" desc="PT Fuji Seat Indonesia" />
 
             {/* Layanan operasional */}
             <Card>

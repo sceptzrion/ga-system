@@ -49,7 +49,7 @@ export default function KelolaPage() {
     const isDesktop = useIsDesktop();
     const ws = currentWeekStart(now.date);
     const [from, setFrom] = useState(ws);
-    const [to, setTo] = useState(addDays(ws, 13));
+    const [to, setTo] = useState(addDays(ws, 6));
     const [fRoom, setFRoom] = useState('all');
     const [fDept, setFDept] = useState('all');
     const [fStatus, setFStatus] = useState<StatusFilter>('all');
@@ -94,13 +94,13 @@ export default function KelolaPage() {
               );
     const isDefault =
         from === ws &&
-        to === addDays(ws, 13) &&
+        to === addDays(ws, 6) &&
         fRoom === 'all' &&
         fDept === 'all' &&
         fStatus === 'all';
     const reset = () => {
         setFrom(ws);
-        setTo(addDays(ws, 13));
+        setTo(addDays(ws, 6));
         setFRoom('all');
         setFDept('all');
         setFStatus('all');
