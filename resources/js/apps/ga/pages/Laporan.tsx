@@ -290,7 +290,7 @@ export default function LaporanPage() {
                             </Select>
                         </Field>
                     )}
-                    <div className="grid flex-1 grid-cols-2 gap-3 sm:max-w-[400px]">
+                    <div className="grid flex-1 grid-cols-2 gap-3 sm:max-w-100">
                         <Field label="Dari tanggal" htmlFor="lp-from">
                             <Input
                                 id="lp-from"

@@ -520,14 +520,14 @@ export default function RuanganPage() {
                                 atau batalkan lewat Ruang Rapat &gt; Kelola
                                 Pemesanan bila perlu.
                             </Message>
-                            <ul className="divide-garis rounded-btn border-garis mt-3 max-h-[240px] divide-y overflow-y-auto border">
+                            <ul className="divide-garis rounded-btn border-garis mt-3 max-h-60 divide-y overflow-y-auto border">
                                 {targetUp.map((b) => (
                                     <li
                                         key={b.id}
                                         className="flex items-start justify-between gap-3 px-3 py-2"
                                     >
                                         <span className="min-w-0">
-                                            <span className="block font-semibold break-words">
+                                            <span className="block font-semibold wrap-break-word">
                                                 {b.agenda}
                                             </span>
                                             <span className="text-cap text-abu block">

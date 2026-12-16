@@ -113,7 +113,7 @@ export default function JamOperasionalPage() {
         msg;
 
     return (
-        <div className="max-w-[880px]">
+        <div className="max-w-220">
             <PageHeader
                 title="Jam Operasional"
                 desc="Hari aktif dan slot jam yang tampil di jadwal ruang rapat."

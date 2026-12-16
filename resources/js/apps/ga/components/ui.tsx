@@ -108,7 +108,7 @@ export const Textarea = forwardRef<
             aria-invalid={invalid || undefined}
             className={cx(
                 inputCls,
-                'h-auto min-h-[88px] resize-y py-2',
+                'h-auto min-h-22 resize-y py-2',
                 invalid && 'border-err focus:border-err',
                 className,
             )}
@@ -507,7 +507,7 @@ export function RowMenu({
             {open && (
                 <div
                     role="menu"
-                    className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-12 right-0 z-30 w-[232px] border bg-white p-1 text-left"
+                    className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-12 right-0 z-30 w-58 border bg-white p-1 text-left"
                 >
                     {items.map((it) => (
                         <button
@@ -550,10 +550,10 @@ export function Toasts({ mobile }: { mobile?: boolean }) {
         <div
             aria-live="polite"
             className={cx(
-                'pointer-events-none fixed z-[70] flex flex-col gap-2',
+                'pointer-events-none fixed z-70 flex flex-col gap-2',
                 mobile
-                    ? 'inset-x-4 top-[68px]'
-                    : 'top-[72px] right-6 w-[360px]',
+                    ? 'inset-x-4 top-17'
+                    : 'top-18 right-6 w-90',
             )}
         >
             {toasts.map((t) => {

@@ -195,8 +195,8 @@ export function Sidebar() {
         prefix: '/dashboard',
     };
     return (
-        <aside className="border-garis fixed inset-y-0 left-0 z-30 flex w-[232px] flex-col border-r bg-white">
-            <div className="border-garis flex h-[60px] shrink-0 items-center border-b px-4">
+        <aside className="border-garis fixed inset-y-0 left-0 z-30 flex w-58 flex-col border-r bg-white">
+            <div className="border-garis flex h-15 shrink-0 items-center border-b px-4">
                 <Brand compact />
             </div>
             <nav
@@ -396,7 +396,7 @@ function Notifications() {
                 <Bell size={20} aria-hidden />
             </button>
             {open && (
-                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-[52px] right-0 z-50 w-[340px] border bg-white p-2">
+                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-13 right-0 z-50 w-85 border bg-white p-2">
                     <p className="text-panel px-3 pt-2 pb-1 font-semibold">
                         Notifikasi
                     </p>
@@ -454,7 +454,7 @@ function AccountMenu() {
                 <ChevronDown size={16} className="text-abu" aria-hidden />
             </button>
             {open && (
-                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-[52px] right-0 z-50 w-[300px] border bg-white p-2">
+                <div className="animate-fade-in rounded-panel border-garis shadow-panel absolute top-13 right-0 z-50 w-75 border bg-white p-2">
                     <div className="flex items-center gap-3 px-2 pt-2 pb-3">
                         <Avatar name={s.me.name} size={40} />
                         <div className="min-w-0">
@@ -477,7 +477,7 @@ function AccountMenu() {
 
 export function TopBar({ crumbs }: { crumbs: string[] }) {
     return (
-        <header className="border-garis sticky top-0 z-30 flex h-[60px] items-center justify-between gap-4 border-b bg-white px-6">
+        <header className="border-garis sticky top-0 z-30 flex h-15 items-center justify-between gap-4 border-b bg-white px-6">
             <nav aria-label="Posisi halaman" className="min-w-0">
                 <ol className="text-body flex items-center gap-2">
                     {crumbs.map((c, i) => (
@@ -517,7 +517,7 @@ export function MobileHeader() {
     const items = useNotifications();
     return (
         <>
-            <header className="border-garis sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 border-b bg-white pr-2 pl-4">
+            <header className="border-garis sticky top-0 z-30 flex h-15 items-center justify-between gap-3 border-b bg-white pr-2 pl-4">
                 <Brand compact />
                 <div className="flex items-center">
                     <button
@@ -601,7 +601,7 @@ function MoreLink({
                         className={active ? 'text-white' : 'text-abu'}
                     />
                 ) : (
-                    <span className="w-[18px]" />
+                    <span className="w-4.5" />
                 )}
                 <span className="flex-1">{label}</span>
                 <ChevronRight
@@ -793,7 +793,7 @@ export function ShellFrame({
         return (
             <div className="min-h-screen">
                 <Sidebar />
-                <div className="pl-[232px]">
+                <div className="pl-58">
                     <TopBar crumbs={crumbs} />
                     <main className="px-6 py-6">{children}</main>
                 </div>

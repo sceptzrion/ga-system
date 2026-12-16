@@ -199,13 +199,13 @@ function RoomsNow() {
                                 key={r.id}
                                 className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
                             >
-                                <div className="min-w-[140px] flex-1">
+                                <div className="min-w-35 flex-1">
                                     <p className="font-semibold">{r.name}</p>
                                     <p className="text-cap text-abu">
                                         {r.location}
                                     </p>
                                 </div>
-                                <div className="min-w-0 flex-[2]">
+                                <div className="min-w-0 flex-2">
                                     <p className="flex flex-wrap items-center gap-2">
                                         <StatusLabel tone={st.tone}>
                                             {st.label}
@@ -285,7 +285,7 @@ function MyRequests() {
                         </span>
                     </span>
                     <span className="min-w-0 flex-1">
-                        <span className="block font-semibold break-words">
+                        <span className="block font-semibold wrap-break-word">
                             {b.agenda}
                         </span>
                         <span className="text-cap text-abu block">

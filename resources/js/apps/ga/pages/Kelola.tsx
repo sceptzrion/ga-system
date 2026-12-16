@@ -363,7 +363,7 @@ export default function KelolaPage() {
                                         </p>
                                         <p
                                             className={cx(
-                                                'font-semibold break-words',
+                                                'font-semibold wrap-break-word',
                                                 b.status === 'batal' &&
                                                     'text-abu line-through',
                                             )}
@@ -449,7 +449,7 @@ function HistoryRow({ h }: { h: HistoryEntry }) {
                     <StatusLabel tone="ok">Dibuat</StatusLabel>
                 )}
             </span>
-            <div className="min-w-0 flex-1 basis-[240px]">
+            <div className="min-w-0 flex-1 basis-60">
                 <p>
                     <span className="font-semibold">
                         {actor?.name ?? 'Pengguna'}
