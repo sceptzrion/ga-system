@@ -9,7 +9,10 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 export default defineConfig({
     plugins: lazyPlugins(() => [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.tsx'],
+            input: ['resources/css/app.css',
+                    'resources/js/app.tsx',
+                    'resources/js/ga/main.tsx'
+                ],
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {
@@ -46,6 +49,7 @@ export default defineConfig({
             'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
+            'resources/js/ga/**',
         ],
         options: {
             denyWarnings: true,
