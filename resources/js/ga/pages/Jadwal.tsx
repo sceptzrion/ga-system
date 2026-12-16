@@ -1,880 +1,1293 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, DoorClosed, MousePointerClick, Plus } from 'lucide-react'
-import { BookingDetail, BookingForm, draftFromBooking, type Draft, type PanelState } from '../components/BookingPanel'
-import { Sheet, SideColumn } from '../components/Panels'
-import { Button, Card, CardHeader, cx, EmptyState, PageHeader, StatusLabel } from '../components/ui'
-import { useIsDesktop, useNow, type Now } from '../lib/hooks'
 import {
-  buildRows,
-  conflictsFor,
-  describeChange,
-  isOperationalDay,
-  spanOf,
-  useStore,
-  type Booking,
-  type Slot,
-  type Snap,
-} from '../lib/store'
+    Fragment,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import {
-  addDays,
-  currentWeekStart,
-  DAY_NAMES,
-  DAY_SHORT,
-  fmtDateRange,
-  fmtDayMed,
-  fmtLong,
-  fmtRange,
-  fmtStamp,
-  fmtT,
-  mondayOf,
-  parseIso,
-  toMin,
-  weekdayOf,
-} from '../lib/time'
+    ChevronLeft,
+    ChevronRight,
+    DoorClosed,
+    MousePointerClick,
+    Plus,
+} from 'lucide-react';
+import {
+    BookingDetail,
+    BookingForm,
+    draftFromBooking,
+    type Draft,
+    type PanelState,
+} from '../components/BookingPanel';
+import { Sheet, SideColumn } from '../components/Panels';
+import {
+    Button,
+    Card,
+    CardHeader,
+    cx,
+    EmptyState,
+    PageHeader,
+    StatusLabel,
+} from '../components/ui';
+import { useIsDesktop, useNow, type Now } from '../lib/hooks';
+import {
+    buildRows,
+    conflictsFor,
+    describeChange,
+    isOperationalDay,
+    spanOf,
+    useStore,
+    type Booking,
+    type Slot,
+    type Snap,
+} from '../lib/store';
+import {
+    addDays,
+    currentWeekStart,
+    DAY_NAMES,
+    DAY_SHORT,
+    fmtDateRange,
+    fmtDayMed,
+    fmtLong,
+    fmtRange,
+    fmtStamp,
+    fmtT,
+    mondayOf,
+    parseIso,
+    toMin,
+    weekdayOf,
+} from '../lib/time';
 
-function occupancy(bookings: Booking[], roomId: string, date: string, slots: Slot[]) {
-  const occ: (string | null)[] = slots.map(() => null)
-  const blocks: { b: Booking; a: number; z: number }[] = []
-  for (const b of bookings) {
-    if (b.roomId !== roomId || b.date !== date || b.status !== 'terjadwal') continue
-    const sp = spanOf(slots, b.start, b.end)
-    if (!sp) continue
-    for (let i = sp[0]; i <= sp[1]; i++) occ[i] = b.id
-    blocks.push({ b, a: sp[0], z: sp[1] })
-  }
-  return { occ, blocks }
+function occupancy(
+    bookings: Booking[],
+    roomId: string,
+    date: string,
+    slots: Slot[],
+) {
+    const occ: (string | null)[] = slots.map(() => null);
+    const blocks: { b: Booking; a: number; z: number }[] = [];
+    for (const b of bookings) {
+        if (b.roomId !== roomId || b.date !== date || b.status !== 'terjadwal')
+            continue;
+        const sp = spanOf(slots, b.start, b.end);
+        if (!sp) continue;
+        for (let i = sp[0]; i <= sp[1]; i++) occ[i] = b.id;
+        blocks.push({ b, a: sp[0], z: sp[1] });
+    }
+    return { occ, blocks };
 }
 
-const isPastSlot = (date: string, slot: Slot, now: Now) => date < now.date || (date === now.date && toMin(slot.end) <= now.min)
+const isPastSlot = (date: string, slot: Slot, now: Now) =>
+    date < now.date || (date === now.date && toMin(slot.end) <= now.min);
 
 function defaultDay(dates: string[], today: string) {
-  return dates.find((d) => d === today) ?? dates.find((d) => d > today) ?? dates[0] ?? today
+    return (
+        dates.find((d) => d === today) ??
+        dates.find((d) => d > today) ??
+        dates[0] ??
+        today
+    );
 }
 
 export default function JadwalPage() {
-  const s = useStore()
-  const isDesktop = useIsDesktop()
-  const now = useNow()
-  const activeRooms = useMemo(() => s.rooms.filter((r) => r.active), [s.rooms])
-  const [weekStart, setWeekStart] = useState(() => currentWeekStart(now.date))
-  const [roomId, setRoomId] = useState<string>(() => {
-    const want = s.intent?.roomId
-    return (want && activeRooms.some((r) => r.id === want) ? want : activeRooms[0]?.id) ?? ''
-  })
-  const [panel, setPanel] = useState<PanelState>(null)
-  const [flash, setFlash] = useState<string[]>([])
-  const weekDates = useMemo(
-    () => [...s.ops.days].sort((a, b) => a - b).map((wd) => addDays(weekStart, wd - 1)),
-    [s.ops.days, weekStart],
-  )
-  const [day, setDay] = useState(() => defaultDay(weekDates, now.date))
-  const [pick, setPick] = useState<{ date: string; idx: number } | null>(null)
-  const [pickErr, setPickErr] = useState('')
+    const s = useStore();
+    const isDesktop = useIsDesktop();
+    const now = useNow();
+    const activeRooms = useMemo(
+        () => s.rooms.filter((r) => r.active),
+        [s.rooms],
+    );
+    const [weekStart, setWeekStart] = useState(() =>
+        currentWeekStart(now.date),
+    );
+    const [roomId, setRoomId] = useState<string>(() => {
+        const want = s.intent?.roomId;
+        return (
+            (want && activeRooms.some((r) => r.id === want)
+                ? want
+                : activeRooms[0]?.id) ?? ''
+        );
+    });
+    const [panel, setPanel] = useState<PanelState>(null);
+    const [flash, setFlash] = useState<string[]>([]);
+    const weekDates = useMemo(
+        () =>
+            [...s.ops.days]
+                .sort((a, b) => a - b)
+                .map((wd) => addDays(weekStart, wd - 1)),
+        [s.ops.days, weekStart],
+    );
+    const [day, setDay] = useState(() => defaultDay(weekDates, now.date));
+    const [pick, setPick] = useState<{ date: string; idx: number } | null>(
+        null,
+    );
+    const [pickErr, setPickErr] = useState('');
 
-  const room = activeRooms.find((r) => r.id === roomId)
-  const roomKey = activeRooms.map((r) => r.id).join(',')
-  useEffect(() => {
-    if (!activeRooms.some((r) => r.id === roomId)) setRoomId(activeRooms[0]?.id ?? '')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomKey])
+    const room = activeRooms.find((r) => r.id === roomId);
+    const roomKey = activeRooms.map((r) => r.id).join(',');
+    useEffect(() => {
+        if (!activeRooms.some((r) => r.id === roomId))
+            setRoomId(activeRooms[0]?.id ?? '');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roomKey]);
 
-  useEffect(() => {
-    if (!weekDates.includes(day)) setDay(defaultDay(weekDates, now.date))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekDates.join()])
+    useEffect(() => {
+        if (!weekDates.includes(day)) setDay(defaultDay(weekDates, now.date));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [weekDates.join()]);
 
-  useEffect(() => {
-    if (!flash.length) return
-    const t = window.setTimeout(() => setFlash([]), 2400)
-    return () => window.clearTimeout(t)
-  }, [flash])
+    useEffect(() => {
+        if (!flash.length) return;
+        const t = window.setTimeout(() => setFlash([]), 2400);
+        return () => window.clearTimeout(t);
+    }, [flash]);
 
-  const syncView = useCallback((date: string) => {
-    setWeekStart((ws) => (date >= ws && date <= addDays(ws, 6) ? ws : mondayOf(date)))
-    setDay(date)
-  }, [])
+    const syncView = useCallback((date: string) => {
+        setWeekStart((ws) =>
+            date >= ws && date <= addDays(ws, 6) ? ws : mondayOf(date),
+        );
+        setDay(date);
+    }, []);
 
-  function firstFree(rid: string, from: string) {
-    for (let i = 0; i < 28; i++) {
-      const d = addDays(from, i)
-      if (!isOperationalDay(s.ops, d)) continue
-      for (const sl of s.ops.slots) {
-        if (isPastSlot(d, sl, now)) continue
-        if (conflictsFor(s.bookings, rid, d, sl.start, sl.end).length === 0) return { date: d, start: sl.start, end: sl.end }
-      }
-    }
-    return null
-  }
-
-  function openNew(rid: string, preferDate?: string) {
-    const base = weekStart > now.date ? weekStart : now.date
-    const from = preferDate && preferDate >= now.date ? preferDate : base
-    const first = s.ops.slots[0] ?? { start: '07:15', end: '07:45' }
-    const f = firstFree(rid, from) ?? { date: from, start: first.start, end: first.end }
-    setRoomId(rid)
-    setPick(null)
-    setPanel({ mode: 'new', draft: { roomId: rid, ...f, agenda: '', note: '', repeat: false, until: addDays(f.date, 28) } })
-    syncView(f.date)
-  }
-
-  // Arriving from the dashboard ("Pesan ruangan" or a room row).
-  useEffect(() => {
-    const it = s.intent
-    if (!it) return
-    s.clearIntent()
-    if (it.bookingId) {
-      const b = s.bookings.find((x) => x.id === it.bookingId)
-      if (b) {
-        if (activeRooms.some((r) => r.id === b.roomId)) setRoomId(b.roomId)
-        syncView(b.date)
-        setPanel({ mode: 'detail', bookingId: b.id })
-        return
-      }
-    }
-    const rid = it.roomId && activeRooms.some((r) => r.id === it.roomId) ? it.roomId : roomId
-    if (rid) setRoomId(rid)
-    if (it.openNew && rid) openNew(rid)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.intent])
-
-  const updateDraft = useCallback(
-    (patch: Partial<Draft>) => {
-      setPanel((p) => (p && p.mode !== 'detail' ? { ...p, draft: { ...p.draft, ...patch } } : p))
-      if (patch.roomId) setRoomId(patch.roomId)
-      if (patch.date) syncView(patch.date)
-    },
-    [syncView],
-  )
-
-  const onPick = useCallback(
-    (date: string, i0: number, i1: number) => {
-      const sl = s.ops.slots
-      const start = sl[i0].start
-      const end = sl[i1].end
-      setPanel((p) => {
-        if (p && p.mode !== 'detail')
-          return { ...p, draft: { ...p.draft, roomId, date, start, end, until: p.draft.repeat ? p.draft.until : addDays(date, 28) } }
-        return { mode: 'new', draft: { roomId, date, start, end, agenda: '', note: '', repeat: false, until: addDays(date, 28) } }
-      })
-      setDay(date)
-    },
-    [roomId, s.ops.slots],
-  )
-
-  const close = useCallback(() => setPanel(null), [])
-  const openDetail = useCallback((id: string) => {
-    setPick(null)
-    setPanel({ mode: 'detail', bookingId: id })
-  }, [])
-
-  function shiftWeek(n: number) {
-    const ws = addDays(weekStart, n * 7)
-    setWeekStart(ws)
-    setDay(addDays(day, n * 7))
-    setPick(null)
-    setPickErr('')
-  }
-  function thisWeek() {
-    const ws = currentWeekStart(now.date)
-    setWeekStart(ws)
-    setDay(defaultDay([...s.ops.days].sort().map((wd) => addDays(ws, wd - 1)), now.date))
-    setPick(null)
-  }
-  const isCurrentWeek = weekStart === currentWeekStart(now.date)
-  const weekFrom = weekDates[0] ?? weekStart
-  const weekTo = weekDates[weekDates.length - 1] ?? weekStart
-  const weekLabel = fmtDateRange(weekFrom, weekTo)
-
-  const selection =
-    panel && panel.mode !== 'detail' && panel.draft.roomId === roomId
-      ? { date: panel.draft.date, start: panel.draft.start, end: panel.draft.end }
-      : null
-  const activeId = panel && panel.mode !== 'new' ? panel.bookingId : null
-
-  const panelContent =
-    panel &&
-    (panel.mode === 'detail' ? (
-      <BookingDetail
-        key={panel.bookingId}
-        bookingId={panel.bookingId}
-        onClose={close}
-        onEdit={(b) => setPanel({ mode: 'edit', bookingId: b.id, draft: draftFromBooking(b) })}
-        onCancelled={close}
-      />
-    ) : (
-      <BookingForm
-        key={panel.mode === 'edit' ? panel.bookingId : 'new'}
-        mode={panel.mode}
-        bookingId={panel.mode === 'edit' ? panel.bookingId : undefined}
-        draft={panel.draft}
-        onChange={updateDraft}
-        onClose={close}
-        autoFocus={isDesktop}
-        onSaved={(ids) => {
-          close()
-          setFlash(ids)
-        }}
-      />
-    ))
-
-  const weekNav = (
-    <div className="flex items-center gap-2">
-      <Button iconOnly icon={ChevronLeft} aria-label="Minggu sebelumnya" title="Minggu sebelumnya" onClick={() => shiftWeek(-1)} />
-      <Button onClick={thisWeek} aria-pressed={isCurrentWeek} className={cx(isCurrentWeek && 'border-navy/40')}>
-        Minggu ini
-      </Button>
-      <Button iconOnly icon={ChevronRight} aria-label="Minggu berikutnya" title="Minggu berikutnya" onClick={() => shiftWeek(1)} />
-    </div>
-  )
-
-  const noRooms = (
-    <Card>
-      <EmptyState
-        icon={DoorClosed}
-        title="Belum ada ruangan aktif"
-        desc={s.role === 'ga' ? 'Tambah atau aktifkan ruangan di Data Master > Ruangan.' : 'Hubungi GA untuk menambahkan ruangan.'}
-        action={
-          s.role === 'ga' ? (
-            <Button variant="primary" onClick={() => s.navigate('/master/ruangan')}>
-              Buka Data Master
-            </Button>
-          ) : undefined
+    function firstFree(rid: string, from: string) {
+        for (let i = 0; i < 28; i++) {
+            const d = addDays(from, i);
+            if (!isOperationalDay(s.ops, d)) continue;
+            for (const sl of s.ops.slots) {
+                if (isPastSlot(d, sl, now)) continue;
+                if (
+                    conflictsFor(s.bookings, rid, d, sl.start, sl.end)
+                        .length === 0
+                )
+                    return { date: d, start: sl.start, end: sl.end };
+            }
         }
-      />
-    </Card>
-  )
+        return null;
+    }
 
-  // ---------- Desktop ----------
-  if (isDesktop) {
-    return (
-      <div>
-        <PageHeader
-          title="Jadwal Ruang Rapat"
-          desc={weekLabel}
-          actions={
-            <>
-              {weekNav}
-              <Button variant="primary" icon={Plus} disabled={!room} onClick={() => room && openNew(room.id)} className="ml-2">
-                Pesan ruangan
-              </Button>
-            </>
-          }
-        />
-        {!room ? (
-          noRooms
+    function openNew(rid: string, preferDate?: string) {
+        const base = weekStart > now.date ? weekStart : now.date;
+        const from = preferDate && preferDate >= now.date ? preferDate : base;
+        const first = s.ops.slots[0] ?? { start: '07:15', end: '07:45' };
+        const f = firstFree(rid, from) ?? {
+            date: from,
+            start: first.start,
+            end: first.end,
+        };
+        setRoomId(rid);
+        setPick(null);
+        setPanel({
+            mode: 'new',
+            draft: {
+                roomId: rid,
+                ...f,
+                agenda: '',
+                note: '',
+                repeat: false,
+                until: addDays(f.date, 28),
+            },
+        });
+        syncView(f.date);
+    }
+
+    // Arriving from the dashboard ("Pesan ruangan" or a room row).
+    useEffect(() => {
+        const it = s.intent;
+        if (!it) return;
+        s.clearIntent();
+        if (it.bookingId) {
+            const b = s.bookings.find((x) => x.id === it.bookingId);
+            if (b) {
+                if (activeRooms.some((r) => r.id === b.roomId))
+                    setRoomId(b.roomId);
+                syncView(b.date);
+                setPanel({ mode: 'detail', bookingId: b.id });
+                return;
+            }
+        }
+        const rid =
+            it.roomId && activeRooms.some((r) => r.id === it.roomId)
+                ? it.roomId
+                : roomId;
+        if (rid) setRoomId(rid);
+        if (it.openNew && rid) openNew(rid);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [s.intent]);
+
+    const updateDraft = useCallback(
+        (patch: Partial<Draft>) => {
+            setPanel((p) =>
+                p && p.mode !== 'detail'
+                    ? { ...p, draft: { ...p.draft, ...patch } }
+                    : p,
+            );
+            if (patch.roomId) setRoomId(patch.roomId);
+            if (patch.date) syncView(patch.date);
+        },
+        [syncView],
+    );
+
+    const onPick = useCallback(
+        (date: string, i0: number, i1: number) => {
+            const sl = s.ops.slots;
+            const start = sl[i0].start;
+            const end = sl[i1].end;
+            setPanel((p) => {
+                if (p && p.mode !== 'detail')
+                    return {
+                        ...p,
+                        draft: {
+                            ...p.draft,
+                            roomId,
+                            date,
+                            start,
+                            end,
+                            until: p.draft.repeat
+                                ? p.draft.until
+                                : addDays(date, 28),
+                        },
+                    };
+                return {
+                    mode: 'new',
+                    draft: {
+                        roomId,
+                        date,
+                        start,
+                        end,
+                        agenda: '',
+                        note: '',
+                        repeat: false,
+                        until: addDays(date, 28),
+                    },
+                };
+            });
+            setDay(date);
+        },
+        [roomId, s.ops.slots],
+    );
+
+    const close = useCallback(() => setPanel(null), []);
+    const openDetail = useCallback((id: string) => {
+        setPick(null);
+        setPanel({ mode: 'detail', bookingId: id });
+    }, []);
+
+    function shiftWeek(n: number) {
+        const ws = addDays(weekStart, n * 7);
+        setWeekStart(ws);
+        setDay(addDays(day, n * 7));
+        setPick(null);
+        setPickErr('');
+    }
+    function thisWeek() {
+        const ws = currentWeekStart(now.date);
+        setWeekStart(ws);
+        setDay(
+            defaultDay(
+                [...s.ops.days].sort().map((wd) => addDays(ws, wd - 1)),
+                now.date,
+            ),
+        );
+        setPick(null);
+    }
+    const isCurrentWeek = weekStart === currentWeekStart(now.date);
+    const weekFrom = weekDates[0] ?? weekStart;
+    const weekTo = weekDates[weekDates.length - 1] ?? weekStart;
+    const weekLabel = fmtDateRange(weekFrom, weekTo);
+
+    const selection =
+        panel && panel.mode !== 'detail' && panel.draft.roomId === roomId
+            ? {
+                  date: panel.draft.date,
+                  start: panel.draft.start,
+                  end: panel.draft.end,
+              }
+            : null;
+    const activeId = panel && panel.mode !== 'new' ? panel.bookingId : null;
+
+    const panelContent =
+        panel &&
+        (panel.mode === 'detail' ? (
+            <BookingDetail
+                key={panel.bookingId}
+                bookingId={panel.bookingId}
+                onClose={close}
+                onEdit={(b) =>
+                    setPanel({
+                        mode: 'edit',
+                        bookingId: b.id,
+                        draft: draftFromBooking(b),
+                    })
+                }
+                onCancelled={close}
+            />
         ) : (
-          <>
-            <div role="tablist" aria-label="Pilih ruangan" className="flex flex-wrap gap-2">
-              {activeRooms.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={r.id === roomId}
-                  onClick={() => setRoomId(r.id)}
-                  className={cx(
-                    'h-11 rounded-btn px-4 text-body font-semibold transition-[background-color,border-color,box-shadow]',
-                    r.id === roomId ? 'bg-navy text-white shadow-raise' : 'border border-garis bg-white text-navy hover:border-abu/50',
-                  )}
-                >
-                  {r.name}
-                </button>
-              ))}
-            </div>
-            <div className="mt-4 flex items-start gap-4">
-              <div className="flex min-w-0 flex-1 flex-col gap-4">
-                <Card as="div">
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-garis px-4 py-3 text-cap text-abu">
-                    <span className="flex items-center gap-2">
-                      <MousePointerClick size={16} aria-hidden />
-                      Klik kotak kosong untuk memesan, atau tarik ke bawah untuk beberapa slot.
-                    </span>
-                    <span>
-                      <span className="font-semibold text-navy">{room.name}</span> · {room.location}
-                    </span>
-                  </div>
-                  <WeekGrid
-                    roomId={room.id}
-                    roomName={room.name}
-                    dates={weekDates}
-                    now={now}
-                    selection={selection}
-                    activeId={activeId}
-                    flash={flash}
-                    onPick={onPick}
-                    onOpen={openDetail}
-                  />
-                </Card>
-                <ChangeHistory roomId={room.id} roomName={room.name} from={weekFrom} to={weekTo} />
-              </div>
-              {panelContent && <SideColumn label="Panel pemesanan">{panelContent}</SideColumn>}
-            </div>
-          </>
-        )}
-      </div>
-    )
-  }
-
-  // ---------- Phone ----------
-  const dayOcc = room ? occupancy(s.bookings, room.id, day, s.ops.slots) : null
-  const draftRange =
-    selection && selection.date === day ? spanOf(s.ops.slots, selection.start, selection.end) : null
-
-  function onTap(idx: number) {
-    setPickErr('')
-    if (!pick || pick.date !== day || idx < pick.idx) {
-      setPick({ date: day, idx })
-      return
-    }
-    for (let i = pick.idx; i <= idx; i++) {
-      if (dayOcc?.occ[i]) {
-        setPickErr(`Rentang melewati jadwal yang sudah terisi. Pilih jam selesai sebelum ${fmtT(s.ops.slots[i].start)}.`)
-        return
-      }
-    }
-    onPick(day, pick.idx, idx)
-    setPick(null)
-  }
-
-  return (
-    <div className={cx(pick && 'pb-28')}>
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-page font-bold">Jadwal Ruang Rapat</h1>
-          <p className="text-cap text-abu">{weekLabel}</p>
-        </div>
-        <Button variant="primary" icon={Plus} disabled={!room} onClick={() => room && openNew(room.id, day)}>
-          Pesan
-        </Button>
-      </div>
-      <div className="mb-3 grid grid-cols-[44px_1fr_44px] gap-2">
-        <Button iconOnly icon={ChevronLeft} aria-label="Minggu sebelumnya" onClick={() => shiftWeek(-1)} />
-        <Button onClick={thisWeek} aria-pressed={isCurrentWeek}>
-          {isCurrentWeek ? 'Minggu ini' : 'Kembali ke minggu ini'}
-        </Button>
-        <Button iconOnly icon={ChevronRight} aria-label="Minggu berikutnya" onClick={() => shiftWeek(1)} />
-      </div>
-      {!room ? (
-        noRooms
-      ) : (
-        <>
-          <div role="tablist" aria-label="Pilih ruangan" className="mb-3 grid grid-cols-2 gap-2">
-            {activeRooms.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                role="tab"
-                aria-selected={r.id === roomId}
-                onClick={() => {
-                  setRoomId(r.id)
-                  setPick(null)
-                  setPickErr('')
+            <BookingForm
+                key={panel.mode === 'edit' ? panel.bookingId : 'new'}
+                mode={panel.mode}
+                bookingId={panel.mode === 'edit' ? panel.bookingId : undefined}
+                draft={panel.draft}
+                onChange={updateDraft}
+                onClose={close}
+                autoFocus={isDesktop}
+                onSaved={(ids) => {
+                    close();
+                    setFlash(ids);
                 }}
-                className={cx(
-                  'min-h-11 rounded-btn px-3 py-2 text-body font-semibold break-words',
-                  r.id === roomId ? 'bg-navy text-white shadow-raise' : 'border border-garis bg-white text-navy',
-                )}
-              >
-                {r.name}
-              </button>
-            ))}
-          </div>
-          <div
-            role="tablist"
-            aria-label="Pilih hari"
-            className="mb-4 grid gap-1"
-            style={{ gridTemplateColumns: `repeat(${weekDates.length}, minmax(0, 1fr))` }}
-          >
-            {weekDates.map((d) => {
-              const active = d === day
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={fmtLong(d)}
-                  onClick={() => {
-                    setDay(d)
-                    setPick(null)
-                    setPickErr('')
-                  }}
-                  className={cx(
-                    'flex h-14 min-w-0 flex-col items-center justify-center rounded-btn',
-                    active ? 'bg-navy text-white shadow-raise' : 'border border-garis bg-white',
-                    !active && d < now.date && 'text-abu',
-                  )}
-                >
-                  <span className="text-cap">{DAY_SHORT[weekdayOf(d)]}</span>
-                  <span className="text-body font-semibold">{parseIso(d).getDate()}</span>
-                </button>
-              )
-            })}
-          </div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-body font-semibold">
-              {fmtLong(day)}
-              {day === now.date && <span className="font-normal text-abu"> · Hari ini</span>}
-            </p>
-          </div>
-          <p className="mb-3 text-cap text-abu">Ketuk jam mulai, lalu ketuk jam selesai.</p>
-          <DayList
-            date={day}
-            now={now}
-            occ={dayOcc!}
-            pickIdx={pick && pick.date === day ? pick.idx : null}
-            range={draftRange}
-            onTap={onTap}
-            onOpen={openDetail}
-          />
-          <div className="mt-4">
-            <ChangeHistory roomId={room.id} roomName={room.name} from={weekFrom} to={weekTo} />
-          </div>
-        </>
-      )}
+            />
+        ));
 
-      {pick && (
-        <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 px-4 pb-3">
-          <div className="flex items-center gap-3 rounded-panel border border-garis bg-white p-3 shadow-panel" role="status">
-            <div className="min-w-0 flex-1">
-              <p className="text-body font-semibold">Jam mulai {fmtT(s.ops.slots[pick.idx].start)}</p>
-              {pickErr ? (
-                <p className="text-cap text-err">{pickErr}</p>
-              ) : (
-                <p className="text-cap text-abu">Ketuk jam selesai. Ketuk slot yang sama untuk 30 menit.</p>
-              )}
-            </div>
+    const weekNav = (
+        <div className="flex items-center gap-2">
             <Button
-              onClick={() => {
-                setPick(null)
-                setPickErr('')
-              }}
+                iconOnly
+                icon={ChevronLeft}
+                aria-label="Minggu sebelumnya"
+                title="Minggu sebelumnya"
+                onClick={() => shiftWeek(-1)}
+            />
+            <Button
+                onClick={thisWeek}
+                aria-pressed={isCurrentWeek}
+                className={cx(isCurrentWeek && 'border-navy/40')}
             >
-              Batal
+                Minggu ini
             </Button>
-          </div>
+            <Button
+                iconOnly
+                icon={ChevronRight}
+                aria-label="Minggu berikutnya"
+                title="Minggu berikutnya"
+                onClick={() => shiftWeek(1)}
+            />
         </div>
-      )}
+    );
 
-      {panelContent && (
-        <Sheet onClose={close} label="Panel pemesanan">
-          {panelContent}
-        </Sheet>
-      )}
-    </div>
-  )
+    const noRooms = (
+        <Card>
+            <EmptyState
+                icon={DoorClosed}
+                title="Belum ada ruangan aktif"
+                desc={
+                    s.role === 'ga'
+                        ? 'Tambah atau aktifkan ruangan di Data Master > Ruangan.'
+                        : 'Hubungi GA untuk menambahkan ruangan.'
+                }
+                action={
+                    s.role === 'ga' ? (
+                        <Button
+                            variant="primary"
+                            onClick={() => s.navigate('/master/ruangan')}
+                        >
+                            Buka Data Master
+                        </Button>
+                    ) : undefined
+                }
+            />
+        </Card>
+    );
+
+    // ---------- Desktop ----------
+    if (isDesktop) {
+        return (
+            <div>
+                <PageHeader
+                    title="Jadwal Ruang Rapat"
+                    desc={weekLabel}
+                    actions={
+                        <>
+                            {weekNav}
+                            <Button
+                                variant="primary"
+                                icon={Plus}
+                                disabled={!room}
+                                onClick={() => room && openNew(room.id)}
+                                className="ml-2"
+                            >
+                                Pesan ruangan
+                            </Button>
+                        </>
+                    }
+                />
+                {!room ? (
+                    noRooms
+                ) : (
+                    <>
+                        <div
+                            role="tablist"
+                            aria-label="Pilih ruangan"
+                            className="flex flex-wrap gap-2"
+                        >
+                            {activeRooms.map((r) => (
+                                <button
+                                    key={r.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={r.id === roomId}
+                                    onClick={() => setRoomId(r.id)}
+                                    className={cx(
+                                        'h-11 rounded-btn px-4 text-body font-semibold transition-[background-color,border-color,box-shadow]',
+                                        r.id === roomId
+                                            ? 'bg-navy text-white shadow-raise'
+                                            : 'border border-garis bg-white text-navy hover:border-abu/50',
+                                    )}
+                                >
+                                    {r.name}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="mt-4 flex items-start gap-4">
+                            <div className="flex min-w-0 flex-1 flex-col gap-4">
+                                <Card as="div">
+                                    <div className="border-garis text-cap text-abu flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
+                                        <span className="flex items-center gap-2">
+                                            <MousePointerClick
+                                                size={16}
+                                                aria-hidden
+                                            />
+                                            Klik kotak kosong untuk memesan,
+                                            atau tarik ke bawah untuk beberapa
+                                            slot.
+                                        </span>
+                                        <span>
+                                            <span className="text-navy font-semibold">
+                                                {room.name}
+                                            </span>{' '}
+                                            · {room.location}
+                                        </span>
+                                    </div>
+                                    <WeekGrid
+                                        roomId={room.id}
+                                        roomName={room.name}
+                                        dates={weekDates}
+                                        now={now}
+                                        selection={selection}
+                                        activeId={activeId}
+                                        flash={flash}
+                                        onPick={onPick}
+                                        onOpen={openDetail}
+                                    />
+                                </Card>
+                                <ChangeHistory
+                                    roomId={room.id}
+                                    roomName={room.name}
+                                    from={weekFrom}
+                                    to={weekTo}
+                                />
+                            </div>
+                            {panelContent && (
+                                <SideColumn label="Panel pemesanan">
+                                    {panelContent}
+                                </SideColumn>
+                            )}
+                        </div>
+                    </>
+                )}
+            </div>
+        );
+    }
+
+    // ---------- Phone ----------
+    const dayOcc = room
+        ? occupancy(s.bookings, room.id, day, s.ops.slots)
+        : null;
+    const draftRange =
+        selection && selection.date === day
+            ? spanOf(s.ops.slots, selection.start, selection.end)
+            : null;
+
+    function onTap(idx: number) {
+        setPickErr('');
+        if (!pick || pick.date !== day || idx < pick.idx) {
+            setPick({ date: day, idx });
+            return;
+        }
+        for (let i = pick.idx; i <= idx; i++) {
+            if (dayOcc?.occ[i]) {
+                setPickErr(
+                    `Rentang melewati jadwal yang sudah terisi. Pilih jam selesai sebelum ${fmtT(s.ops.slots[i].start)}.`,
+                );
+                return;
+            }
+        }
+        onPick(day, pick.idx, idx);
+        setPick(null);
+    }
+
+    return (
+        <div className={cx(pick && 'pb-28')}>
+            <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-page font-bold">Jadwal Ruang Rapat</h1>
+                    <p className="text-cap text-abu">{weekLabel}</p>
+                </div>
+                <Button
+                    variant="primary"
+                    icon={Plus}
+                    disabled={!room}
+                    onClick={() => room && openNew(room.id, day)}
+                >
+                    Pesan
+                </Button>
+            </div>
+            <div className="mb-3 grid grid-cols-[44px_1fr_44px] gap-2">
+                <Button
+                    iconOnly
+                    icon={ChevronLeft}
+                    aria-label="Minggu sebelumnya"
+                    onClick={() => shiftWeek(-1)}
+                />
+                <Button onClick={thisWeek} aria-pressed={isCurrentWeek}>
+                    {isCurrentWeek ? 'Minggu ini' : 'Kembali ke minggu ini'}
+                </Button>
+                <Button
+                    iconOnly
+                    icon={ChevronRight}
+                    aria-label="Minggu berikutnya"
+                    onClick={() => shiftWeek(1)}
+                />
+            </div>
+            {!room ? (
+                noRooms
+            ) : (
+                <>
+                    <div
+                        role="tablist"
+                        aria-label="Pilih ruangan"
+                        className="mb-3 grid grid-cols-2 gap-2"
+                    >
+                        {activeRooms.map((r) => (
+                            <button
+                                key={r.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={r.id === roomId}
+                                onClick={() => {
+                                    setRoomId(r.id);
+                                    setPick(null);
+                                    setPickErr('');
+                                }}
+                                className={cx(
+                                    'min-h-11 rounded-btn px-3 py-2 text-body font-semibold break-words',
+                                    r.id === roomId
+                                        ? 'bg-navy text-white shadow-raise'
+                                        : 'border border-garis bg-white text-navy',
+                                )}
+                            >
+                                {r.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div
+                        role="tablist"
+                        aria-label="Pilih hari"
+                        className="mb-4 grid gap-1"
+                        style={{
+                            gridTemplateColumns: `repeat(${weekDates.length}, minmax(0, 1fr))`,
+                        }}
+                    >
+                        {weekDates.map((d) => {
+                            const active = d === day;
+                            return (
+                                <button
+                                    key={d}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    aria-label={fmtLong(d)}
+                                    onClick={() => {
+                                        setDay(d);
+                                        setPick(null);
+                                        setPickErr('');
+                                    }}
+                                    className={cx(
+                                        'flex h-14 min-w-0 flex-col items-center justify-center rounded-btn',
+                                        active
+                                            ? 'bg-navy text-white shadow-raise'
+                                            : 'border border-garis bg-white',
+                                        !active && d < now.date && 'text-abu',
+                                    )}
+                                >
+                                    <span className="text-cap">
+                                        {DAY_SHORT[weekdayOf(d)]}
+                                    </span>
+                                    <span className="text-body font-semibold">
+                                        {parseIso(d).getDate()}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-body font-semibold">
+                            {fmtLong(day)}
+                            {day === now.date && (
+                                <span className="text-abu font-normal">
+                                    {' '}
+                                    · Hari ini
+                                </span>
+                            )}
+                        </p>
+                    </div>
+                    <p className="text-cap text-abu mb-3">
+                        Ketuk jam mulai, lalu ketuk jam selesai.
+                    </p>
+                    <DayList
+                        date={day}
+                        now={now}
+                        occ={dayOcc!}
+                        pickIdx={pick && pick.date === day ? pick.idx : null}
+                        range={draftRange}
+                        onTap={onTap}
+                        onOpen={openDetail}
+                    />
+                    <div className="mt-4">
+                        <ChangeHistory
+                            roomId={room.id}
+                            roomName={room.name}
+                            from={weekFrom}
+                            to={weekTo}
+                        />
+                    </div>
+                </>
+            )}
+
+            {pick && (
+                <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 px-4 pb-3">
+                    <div
+                        className="rounded-panel border-garis shadow-panel flex items-center gap-3 border bg-white p-3"
+                        role="status"
+                    >
+                        <div className="min-w-0 flex-1">
+                            <p className="text-body font-semibold">
+                                Jam mulai {fmtT(s.ops.slots[pick.idx].start)}
+                            </p>
+                            {pickErr ? (
+                                <p className="text-cap text-err">{pickErr}</p>
+                            ) : (
+                                <p className="text-cap text-abu">
+                                    Ketuk jam selesai. Ketuk slot yang sama
+                                    untuk 30 menit.
+                                </p>
+                            )}
+                        </div>
+                        <Button
+                            onClick={() => {
+                                setPick(null);
+                                setPickErr('');
+                            }}
+                        >
+                            Batal
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {panelContent && (
+                <Sheet onClose={close} label="Panel pemesanan">
+                    {panelContent}
+                </Sheet>
+            )}
+        </div>
+    );
 }
 
 // ---------- Weekly table (desktop) ----------
 
 function WeekGrid({
-  roomId,
-  roomName,
-  dates,
-  now,
-  selection,
-  activeId,
-  flash,
-  onPick,
-  onOpen,
+    roomId,
+    roomName,
+    dates,
+    now,
+    selection,
+    activeId,
+    flash,
+    onPick,
+    onOpen,
 }: {
-  roomId: string
-  roomName: string
-  dates: string[]
-  now: Now
-  selection: { date: string; start: string; end: string } | null
-  activeId: string | null
-  flash: string[]
-  onPick: (date: string, i0: number, i1: number) => void
-  onOpen: (id: string) => void
+    roomId: string;
+    roomName: string;
+    dates: string[];
+    now: Now;
+    selection: { date: string; start: string; end: string } | null;
+    activeId: string | null;
+    flash: string[];
+    onPick: (date: string, i0: number, i1: number) => void;
+    onOpen: (id: string) => void;
 }) {
-  const s = useStore()
-  const slots = s.ops.slots
-  const rows = useMemo(() => buildRows(slots), [slots])
-  const rowLine = useMemo(() => {
-    const m: number[] = []
-    rows.forEach((r, i) => {
-      if (r.type === 'slot') m[r.idx] = i + 1
-    })
-    return m
-  }, [rows])
-  const datesKey = dates.join()
-  const cols = useMemo(
-    () => dates.map((date) => ({ date, ...occupancy(s.bookings, roomId, date, slots) })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [datesKey, s.bookings, roomId, slots],
-  )
+    const s = useStore();
+    const slots = s.ops.slots;
+    const rows = useMemo(() => buildRows(slots), [slots]);
+    const rowLine = useMemo(() => {
+        const m: number[] = [];
+        rows.forEach((r, i) => {
+            if (r.type === 'slot') m[r.idx] = i + 1;
+        });
+        return m;
+    }, [rows]);
+    const datesKey = dates.join();
+    const cols = useMemo(
+        () =>
+            dates.map((date) => ({
+                date,
+                ...occupancy(s.bookings, roomId, date, slots),
+            })),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [datesKey, s.bookings, roomId, slots],
+    );
 
-  type Drag = { col: number; date: string; anchor: number; cur: number }
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const dragRef = useRef<Drag | null>(null)
-  const pickRef = useRef(onPick)
-  pickRef.current = onPick
-  const dragging = drag !== null
+    type Drag = { col: number; date: string; anchor: number; cur: number };
+    const [drag, setDrag] = useState<Drag | null>(null);
+    const dragRef = useRef<Drag | null>(null);
+    const pickRef = useRef(onPick);
+    pickRef.current = onPick;
+    const dragging = drag !== null;
 
-  // Listener is attached on mousedown so even a very quick click is captured.
-  const startDrag = (d: Drag) => {
-    dragRef.current = d
-    setDrag(d)
-    const up = () => {
-      const cur = dragRef.current
-      dragRef.current = null
-      setDrag(null)
-      if (cur) pickRef.current(cur.date, Math.min(cur.anchor, cur.cur), Math.max(cur.anchor, cur.cur))
+    // Listener is attached on mousedown so even a very quick click is captured.
+    const startDrag = (d: Drag) => {
+        dragRef.current = d;
+        setDrag(d);
+        const up = () => {
+            const cur = dragRef.current;
+            dragRef.current = null;
+            setDrag(null);
+            if (cur)
+                pickRef.current(
+                    cur.date,
+                    Math.min(cur.anchor, cur.cur),
+                    Math.max(cur.anchor, cur.cur),
+                );
+        };
+        window.addEventListener('mouseup', up, { once: true });
+    };
+
+    const free = (col: number, i: number) =>
+        !cols[col].occ[i] && !isPastSlot(cols[col].date, slots[i], now);
+    const extendTo = (i: number) => {
+        const d = dragRef.current;
+        if (!d) return;
+        const step = i >= d.anchor ? 1 : -1;
+        let cur = d.anchor;
+        for (let k = d.anchor + step; step > 0 ? k <= i : k >= i; k += step) {
+            if (!free(d.col, k)) break;
+            cur = k;
+        }
+        if (cur === d.cur) return;
+        dragRef.current = { ...d, cur };
+        setDrag(dragRef.current);
+    };
+
+    const tmpl = `88px repeat(${dates.length}, minmax(0, 1fr))`;
+    const lastRow = rows.length;
+
+    let sel: { col: number; a: number; z: number; label: string } | null = null;
+    if (drag) {
+        const a = Math.min(drag.anchor, drag.cur);
+        const z = Math.max(drag.anchor, drag.cur);
+        sel = {
+            col: drag.col,
+            a,
+            z,
+            label: fmtRange(slots[a].start, slots[z].end),
+        };
+    } else if (selection) {
+        const col = dates.indexOf(selection.date);
+        const sp = spanOf(slots, selection.start, selection.end);
+        if (col >= 0 && sp)
+            sel = {
+                col,
+                a: sp[0],
+                z: sp[1],
+                label: fmtRange(selection.start, selection.end),
+            };
     }
-    window.addEventListener('mouseup', up, { once: true })
-  }
 
-  const free = (col: number, i: number) => !cols[col].occ[i] && !isPastSlot(cols[col].date, slots[i], now)
-  const extendTo = (i: number) => {
-    const d = dragRef.current
-    if (!d) return
-    const step = i >= d.anchor ? 1 : -1
-    let cur = d.anchor
-    for (let k = d.anchor + step; step > 0 ? k <= i : k >= i; k += step) {
-      if (!free(d.col, k)) break
-      cur = k
-    }
-    if (cur === d.cur) return
-    dragRef.current = { ...d, cur }
-    setDrag(dragRef.current)
-  }
-
-  const tmpl = `88px repeat(${dates.length}, minmax(0, 1fr))`
-  const lastRow = rows.length
-
-  let sel: { col: number; a: number; z: number; label: string } | null = null
-  if (drag) {
-    const a = Math.min(drag.anchor, drag.cur)
-    const z = Math.max(drag.anchor, drag.cur)
-    sel = { col: drag.col, a, z, label: fmtRange(slots[a].start, slots[z].end) }
-  } else if (selection) {
-    const col = dates.indexOf(selection.date)
-    const sp = spanOf(slots, selection.start, selection.end)
-    if (col >= 0 && sp) sel = { col, a: sp[0], z: sp[1], label: fmtRange(selection.start, selection.end) }
-  }
-
-  return (
-    <div>
-      <div className="sticky top-[60px] z-20 grid border-b border-garis bg-white" style={{ gridTemplateColumns: tmpl }}>
-        <div className="flex h-14 items-center justify-center text-cap font-semibold text-abu">Jam</div>
-        {dates.map((d) => {
-          const isToday = d === now.date
-          return (
-            <div key={d} className="flex h-14 flex-col items-center justify-center gap-1 border-l border-garis px-1 text-center">
-              <span className={cx('text-body leading-5 font-semibold', d < now.date && 'text-abu')}>
-                {DAY_NAMES[weekdayOf(d)]} {parseIso(d).getDate()}
-              </span>
-              {isToday && (
-                <span className="inline-flex h-5 items-center rounded-[5px] bg-navy px-2 text-cap leading-none font-semibold text-white">
-                  Hari ini
-                </span>
-              )}
+    return (
+        <div>
+            <div
+                className="border-garis sticky top-[60px] z-20 grid border-b bg-white"
+                style={{ gridTemplateColumns: tmpl }}
+            >
+                <div className="text-cap text-abu flex h-14 items-center justify-center font-semibold">
+                    Jam
+                </div>
+                {dates.map((d) => {
+                    const isToday = d === now.date;
+                    return (
+                        <div
+                            key={d}
+                            className="border-garis flex h-14 flex-col items-center justify-center gap-1 border-l px-1 text-center"
+                        >
+                            <span
+                                className={cx(
+                                    'text-body leading-5 font-semibold',
+                                    d < now.date && 'text-abu',
+                                )}
+                            >
+                                {DAY_NAMES[weekdayOf(d)]}{' '}
+                                {parseIso(d).getDate()}
+                            </span>
+                            {isToday && (
+                                <span className="bg-navy text-cap inline-flex h-5 items-center rounded-[5px] px-2 leading-none font-semibold text-white">
+                                    Hari ini
+                                </span>
+                            )}
+                        </div>
+                    );
+                })}
             </div>
-          )
-        })}
-      </div>
 
-      <div
-        role="grid"
-        aria-label={`Jadwal ${roomName}`}
-        className={cx('grid select-none', dragging && 'cursor-ns-resize')}
-        style={{
-          gridTemplateColumns: tmpl,
-          gridTemplateRows: rows.map((r) => (r.type === 'slot' ? 'minmax(44px, auto)' : '32px')).join(' '),
-        }}
-      >
-        {rows.map((r, ri) => {
-          const line = ri + 1
-          const edge = line === lastRow ? '' : 'border-b'
-          if (r.type === 'break')
-            return (
-              <div
-                key={`br-${ri}`}
-                style={{ gridRow: line, gridColumn: '1 / -1' }}
-                className="flex items-center justify-center gap-3 border-y border-abu/25 bg-latar text-cap font-semibold text-abu"
-              >
-                <span className="h-px w-8 bg-abu/30" aria-hidden />
-                Istirahat {fmtRange(r.start, r.end)}
-                <span className="h-px w-8 bg-abu/30" aria-hidden />
-              </div>
-            )
-          const sl = slots[r.idx]
-          return (
-            <Fragment key={`r-${r.idx}`}>
-              <div
-                style={{ gridRow: line, gridColumn: 1 }}
-                className={cx('flex items-center justify-center border-garis px-2 text-cap text-abu tabular-nums', edge)}
-              >
-                {fmtRange(sl.start, sl.end)}
-              </div>
-              {cols.map((c, ci) => {
-                if (c.occ[r.idx]) return null
-                if (isPastSlot(c.date, sl, now))
-                  return (
+            <div
+                role="grid"
+                aria-label={`Jadwal ${roomName}`}
+                className={cx(
+                    'grid select-none',
+                    dragging && 'cursor-ns-resize',
+                )}
+                style={{
+                    gridTemplateColumns: tmpl,
+                    gridTemplateRows: rows
+                        .map((r) =>
+                            r.type === 'slot' ? 'minmax(44px, auto)' : '32px',
+                        )
+                        .join(' '),
+                }}
+            >
+                {rows.map((r, ri) => {
+                    const line = ri + 1;
+                    const edge = line === lastRow ? '' : 'border-b';
+                    if (r.type === 'break')
+                        return (
+                            <div
+                                key={`br-${ri}`}
+                                style={{ gridRow: line, gridColumn: '1 / -1' }}
+                                className="border-abu/25 bg-latar text-cap text-abu flex items-center justify-center gap-3 border-y font-semibold"
+                            >
+                                <span
+                                    className="bg-abu/30 h-px w-8"
+                                    aria-hidden
+                                />
+                                Istirahat {fmtRange(r.start, r.end)}
+                                <span
+                                    className="bg-abu/30 h-px w-8"
+                                    aria-hidden
+                                />
+                            </div>
+                        );
+                    const sl = slots[r.idx];
+                    return (
+                        <Fragment key={`r-${r.idx}`}>
+                            <div
+                                style={{ gridRow: line, gridColumn: 1 }}
+                                className={cx(
+                                    'flex items-center justify-center border-garis px-2 text-cap text-abu tabular-nums',
+                                    edge,
+                                )}
+                            >
+                                {fmtRange(sl.start, sl.end)}
+                            </div>
+                            {cols.map((c, ci) => {
+                                if (c.occ[r.idx]) return null;
+                                if (isPastSlot(c.date, sl, now))
+                                    return (
+                                        <div
+                                            key={c.date}
+                                            style={{
+                                                gridRow: line,
+                                                gridColumn: ci + 2,
+                                            }}
+                                            title="Waktu sudah lewat"
+                                            className={cx(
+                                                'border-l border-garis bg-latar/70',
+                                                edge,
+                                                line === lastRow &&
+                                                    ci === cols.length - 1 &&
+                                                    'rounded-br-panel',
+                                            )}
+                                        />
+                                    );
+                                return (
+                                    <button
+                                        key={c.date}
+                                        type="button"
+                                        style={{
+                                            gridRow: line,
+                                            gridColumn: ci + 2,
+                                        }}
+                                        aria-label={`Pesan ${roomName}, ${fmtLong(c.date)}, ${fmtRange(sl.start, sl.end)}`}
+                                        onMouseDown={(e) => {
+                                            if (e.button !== 0) return;
+                                            e.preventDefault();
+                                            startDrag({
+                                                col: ci,
+                                                date: c.date,
+                                                anchor: r.idx,
+                                                cur: r.idx,
+                                            });
+                                        }}
+                                        onMouseEnter={() =>
+                                            dragging && extendTo(r.idx)
+                                        }
+                                        onClick={(e) => {
+                                            if (e.detail === 0)
+                                                onPick(c.date, r.idx, r.idx);
+                                        }}
+                                        className={cx(
+                                            'group flex items-center justify-center border-l border-garis transition-colors duration-150 hover:bg-latar focus-visible:-outline-offset-2',
+                                            edge,
+                                        )}
+                                    >
+                                        {!dragging && (
+                                            <span className="text-cap text-abu flex items-center gap-1 font-semibold opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                                                <Plus size={14} aria-hidden />
+                                                Pesan
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </Fragment>
+                    );
+                })}
+
+                {cols.map((c, ci) =>
+                    c.blocks.map(({ b, a, z }) => {
+                        const own = b.userId === s.me.id;
+                        const last = rowLine[z] === lastRow;
+                        return (
+                            <div
+                                key={b.id}
+                                style={{
+                                    gridRow: `${rowLine[a]} / ${rowLine[z] + 1}`,
+                                    gridColumn: ci + 2,
+                                }}
+                                className={cx(
+                                    'relative z-[3] border-l border-garis bg-white p-1',
+                                    !last && 'border-b',
+                                )}
+                                onMouseEnter={() => dragging && extendTo(a)}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => onOpen(b.id)}
+                                    aria-label={`${b.agenda}, ${fmtRange(b.start, b.end)}, ${b.dept}${own ? ', pesanan Anda' : ''}. Lihat detail`}
+                                    className={cx(
+                                        'flex h-full w-full flex-col items-start rounded-block bg-navy px-2 py-1 text-left text-cap text-white transition-[background-color,box-shadow] duration-150 hover:bg-navy/90',
+                                        (activeId === b.id ||
+                                            flash.includes(b.id)) &&
+                                            'ring-2 ring-navy ring-offset-2',
+                                    )}
+                                >
+                                    <span className="font-semibold [overflow-wrap:anywhere]">
+                                        {b.agenda}
+                                    </span>
+                                    <span className="flex flex-wrap gap-x-1 text-white/80">
+                                        <span className="tabular-nums">
+                                            {fmtRange(b.start, b.end)}
+                                        </span>
+                                        <span>· {b.dept}</span>
+                                        {own && (
+                                            <span className="rounded-[4px] bg-white/15 px-1 text-white">
+                                                Anda
+                                            </span>
+                                        )}
+                                    </span>
+                                </button>
+                            </div>
+                        );
+                    }),
+                )}
+
+                {sel && (
                     <div
-                      key={c.date}
-                      style={{ gridRow: line, gridColumn: ci + 2 }}
-                      title="Waktu sudah lewat"
-                      className={cx('border-l border-garis bg-latar/70', edge, line === lastRow && ci === cols.length - 1 && 'rounded-br-panel')}
-                    />
-                  )
-                return (
-                  <button
-                    key={c.date}
-                    type="button"
-                    style={{ gridRow: line, gridColumn: ci + 2 }}
-                    aria-label={`Pesan ${roomName}, ${fmtLong(c.date)}, ${fmtRange(sl.start, sl.end)}`}
-                    onMouseDown={(e) => {
-                      if (e.button !== 0) return
-                      e.preventDefault()
-                      startDrag({ col: ci, date: c.date, anchor: r.idx, cur: r.idx })
-                    }}
-                    onMouseEnter={() => dragging && extendTo(r.idx)}
-                    onClick={(e) => {
-                      if (e.detail === 0) onPick(c.date, r.idx, r.idx)
-                    }}
-                    className={cx(
-                      'group flex items-center justify-center border-l border-garis transition-colors duration-150 hover:bg-latar focus-visible:-outline-offset-2',
-                      edge,
-                    )}
-                  >
-                    {!dragging && (
-                      <span className="flex items-center gap-1 text-cap font-semibold text-abu opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-                        <Plus size={14} aria-hidden />
-                        Pesan
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </Fragment>
-          )
-        })}
-
-        {cols.map((c, ci) =>
-          c.blocks.map(({ b, a, z }) => {
-            const own = b.userId === s.me.id
-            const last = rowLine[z] === lastRow
-            return (
-              <div
-                key={b.id}
-                style={{ gridRow: `${rowLine[a]} / ${rowLine[z] + 1}`, gridColumn: ci + 2 }}
-                className={cx('relative z-[3] border-l border-garis bg-white p-1', !last && 'border-b')}
-                onMouseEnter={() => dragging && extendTo(a)}
-              >
-                <button
-                  type="button"
-                  onClick={() => onOpen(b.id)}
-                  aria-label={`${b.agenda}, ${fmtRange(b.start, b.end)}, ${b.dept}${own ? ', pesanan Anda' : ''}. Lihat detail`}
-                  className={cx(
-                    'flex h-full w-full flex-col items-start rounded-block bg-navy px-2 py-1 text-left text-cap text-white transition-[background-color,box-shadow] duration-150 hover:bg-navy/90',
-                    (activeId === b.id || flash.includes(b.id)) && 'ring-2 ring-navy ring-offset-2',
-                  )}
-                >
-                  <span className="font-semibold [overflow-wrap:anywhere]">{b.agenda}</span>
-                  <span className="flex flex-wrap gap-x-1 text-white/80">
-                    <span className="tabular-nums">{fmtRange(b.start, b.end)}</span>
-                    <span>· {b.dept}</span>
-                    {own && <span className="rounded-[4px] bg-white/15 px-1 text-white">Anda</span>}
-                  </span>
-                </button>
-              </div>
-            )
-          }),
-        )}
-
-        {sel && (
-          <div
-            aria-hidden
-            style={{ gridRow: `${rowLine[sel.a]} / ${rowLine[sel.z] + 1}`, gridColumn: sel.col + 2 }}
-            className="pointer-events-none relative z-[4]"
-          >
-            <div className="absolute inset-1 flex flex-col overflow-hidden rounded-block border-2 border-navy bg-latar px-2 py-1 text-cap text-navy shadow-raise">
-              <span className="font-semibold tabular-nums">{sel.label}</span>
-              {sel.z > sel.a && <span className="text-abu">{dragging ? 'Lepas untuk memesan' : 'Dipilih'}</span>}
+                        aria-hidden
+                        style={{
+                            gridRow: `${rowLine[sel.a]} / ${rowLine[sel.z] + 1}`,
+                            gridColumn: sel.col + 2,
+                        }}
+                        className="pointer-events-none relative z-[4]"
+                    >
+                        <div className="rounded-block border-navy bg-latar text-cap text-navy shadow-raise absolute inset-1 flex flex-col overflow-hidden border-2 px-2 py-1">
+                            <span className="font-semibold tabular-nums">
+                                {sel.label}
+                            </span>
+                            {sel.z > sel.a && (
+                                <span className="text-abu">
+                                    {dragging
+                                        ? 'Lepas untuk memesan'
+                                        : 'Dipilih'}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+        </div>
+    );
 }
 
 // ---------- Day list (phone) ----------
 
 function DayList({
-  date,
-  now,
-  occ,
-  pickIdx,
-  range,
-  onTap,
-  onOpen,
+    date,
+    now,
+    occ,
+    pickIdx,
+    range,
+    onTap,
+    onOpen,
 }: {
-  date: string
-  now: Now
-  occ: ReturnType<typeof occupancy>
-  pickIdx: number | null
-  range: [number, number] | null
-  onTap: (idx: number) => void
-  onOpen: (id: string) => void
+    date: string;
+    now: Now;
+    occ: ReturnType<typeof occupancy>;
+    pickIdx: number | null;
+    range: [number, number] | null;
+    onTap: (idx: number) => void;
+    onOpen: (id: string) => void;
 }) {
-  const s = useStore()
-  const slots = s.ops.slots
-  const rows = buildRows(slots)
+    const s = useStore();
+    const slots = s.ops.slots;
+    const rows = buildRows(slots);
 
-  type Item = { k: 'break'; start: string; end: string } | { k: 'slot'; idx: number } | { k: 'booking'; b: Booking; a: number; z: number }
-  const items: Item[] = []
-  rows.forEach((r, ri) => {
-    if (r.type === 'break') {
-      const prev = rows[ri - 1]
-      const next = rows[ri + 1]
-      const inside = prev?.type === 'slot' && next?.type === 'slot' && occ.occ[prev.idx] && occ.occ[prev.idx] === occ.occ[next.idx]
-      if (!inside) items.push({ k: 'break', start: r.start, end: r.end })
-      return
-    }
-    const bid = occ.occ[r.idx]
-    if (!bid) return items.push({ k: 'slot', idx: r.idx })
-    const blk = occ.blocks.find((x) => x.b.id === bid)
-    if (blk && blk.a === r.idx) items.push({ k: 'booking', ...blk })
-  })
+    type Item =
+        | { k: 'break'; start: string; end: string }
+        | { k: 'slot'; idx: number }
+        | { k: 'booking'; b: Booking; a: number; z: number };
+    const items: Item[] = [];
+    rows.forEach((r, ri) => {
+        if (r.type === 'break') {
+            const prev = rows[ri - 1];
+            const next = rows[ri + 1];
+            const inside =
+                prev?.type === 'slot' &&
+                next?.type === 'slot' &&
+                occ.occ[prev.idx] &&
+                occ.occ[prev.idx] === occ.occ[next.idx];
+            if (!inside) items.push({ k: 'break', start: r.start, end: r.end });
+            return;
+        }
+        const bid = occ.occ[r.idx];
+        if (!bid) return items.push({ k: 'slot', idx: r.idx });
+        const blk = occ.blocks.find((x) => x.b.id === bid);
+        if (blk && blk.a === r.idx) items.push({ k: 'booking', ...blk });
+    });
 
-  if (!isOperationalDay(s.ops, date))
+    if (!isOperationalDay(s.ops, date))
+        return (
+            <Card>
+                <EmptyState
+                    icon={DoorClosed}
+                    title="Bukan hari operasional"
+                    desc="Pilih hari lain untuk melihat jadwal."
+                />
+            </Card>
+        );
+
     return (
-      <Card>
-        <EmptyState icon={DoorClosed} title="Bukan hari operasional" desc="Pilih hari lain untuk melihat jadwal." />
-      </Card>
-    )
-
-  return (
-    <Card as="div">
-      <ul>
-        {items.map((it, i) => {
-          const edge = i === items.length - 1 ? '' : 'border-b border-garis'
-          if (it.k === 'break')
-            return (
-              <li key={`br-${i}`} className={cx('flex h-8 items-center justify-center bg-latar text-cap font-semibold text-abu', edge)}>
-                Istirahat {fmtRange(it.start, it.end)}
-              </li>
-            )
-          if (it.k === 'booking') {
-            const own = it.b.userId === s.me.id
-            return (
-              <li key={it.b.id} className={cx('p-1', edge)}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(it.b.id)}
-                  style={{ minHeight: (it.z - it.a + 1) * 52 - 8 }}
-                  className="flex w-full flex-col items-start rounded-block bg-navy px-3 py-2 text-left text-white"
-                >
-                  <span className="text-body font-semibold [overflow-wrap:anywhere]">{it.b.agenda}</span>
-                  <span className="flex flex-wrap gap-x-1 text-cap text-white/80">
-                    <span className="tabular-nums">{fmtRange(it.b.start, it.b.end)}</span>
-                    <span>· {it.b.dept}</span>
-                    {own && <span className="rounded-[4px] bg-white/15 px-1 text-white">Anda</span>}
-                  </span>
-                </button>
-              </li>
-            )
-          }
-          const sl = slots[it.idx]
-          const past = isPastSlot(date, sl, now)
-          const isStart = pickIdx === it.idx
-          const inRange = !!range && it.idx >= range[0] && it.idx <= range[1]
-          return (
-            <li key={`s-${it.idx}`} className={edge}>
-              <button
-                type="button"
-                disabled={past}
-                onClick={() => onTap(it.idx)}
-                className={cx(
-                  'flex h-[52px] w-full items-center justify-between gap-3 px-4 text-left transition-colors',
-                  past ? 'bg-latar/70 text-abu' : 'active:bg-latar',
-                  (isStart || inRange) && 'bg-latar ring-2 ring-navy ring-inset',
-                )}
-              >
-                <span className="font-semibold tabular-nums">{fmtRange(sl.start, sl.end)}</span>
-                <span className={cx('flex items-center gap-1 text-cap', isStart || inRange ? 'font-semibold text-navy' : 'text-abu')}>
-                  {past ? (
-                    'Sudah lewat'
-                  ) : isStart ? (
-                    'Jam mulai'
-                  ) : inRange ? (
-                    'Dipilih'
-                  ) : (
-                    <>
-                      <Plus size={14} aria-hidden /> Kosong
-                    </>
-                  )}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
-  )
+        <Card as="div">
+            <ul>
+                {items.map((it, i) => {
+                    const edge =
+                        i === items.length - 1 ? '' : 'border-b border-garis';
+                    if (it.k === 'break')
+                        return (
+                            <li
+                                key={`br-${i}`}
+                                className={cx(
+                                    'flex h-8 items-center justify-center bg-latar text-cap font-semibold text-abu',
+                                    edge,
+                                )}
+                            >
+                                Istirahat {fmtRange(it.start, it.end)}
+                            </li>
+                        );
+                    if (it.k === 'booking') {
+                        const own = it.b.userId === s.me.id;
+                        return (
+                            <li key={it.b.id} className={cx('p-1', edge)}>
+                                <button
+                                    type="button"
+                                    onClick={() => onOpen(it.b.id)}
+                                    style={{
+                                        minHeight: (it.z - it.a + 1) * 52 - 8,
+                                    }}
+                                    className="rounded-block bg-navy flex w-full flex-col items-start px-3 py-2 text-left text-white"
+                                >
+                                    <span className="text-body font-semibold [overflow-wrap:anywhere]">
+                                        {it.b.agenda}
+                                    </span>
+                                    <span className="text-cap flex flex-wrap gap-x-1 text-white/80">
+                                        <span className="tabular-nums">
+                                            {fmtRange(it.b.start, it.b.end)}
+                                        </span>
+                                        <span>· {it.b.dept}</span>
+                                        {own && (
+                                            <span className="rounded-[4px] bg-white/15 px-1 text-white">
+                                                Anda
+                                            </span>
+                                        )}
+                                    </span>
+                                </button>
+                            </li>
+                        );
+                    }
+                    const sl = slots[it.idx];
+                    const past = isPastSlot(date, sl, now);
+                    const isStart = pickIdx === it.idx;
+                    const inRange =
+                        !!range && it.idx >= range[0] && it.idx <= range[1];
+                    return (
+                        <li key={`s-${it.idx}`} className={edge}>
+                            <button
+                                type="button"
+                                disabled={past}
+                                onClick={() => onTap(it.idx)}
+                                className={cx(
+                                    'flex h-[52px] w-full items-center justify-between gap-3 px-4 text-left transition-colors',
+                                    past
+                                        ? 'bg-latar/70 text-abu'
+                                        : 'active:bg-latar',
+                                    (isStart || inRange) &&
+                                        'bg-latar ring-2 ring-navy ring-inset',
+                                )}
+                            >
+                                <span className="font-semibold tabular-nums">
+                                    {fmtRange(sl.start, sl.end)}
+                                </span>
+                                <span
+                                    className={cx(
+                                        'flex items-center gap-1 text-cap',
+                                        isStart || inRange
+                                            ? 'font-semibold text-navy'
+                                            : 'text-abu',
+                                    )}
+                                >
+                                    {past ? (
+                                        'Sudah lewat'
+                                    ) : isStart ? (
+                                        'Jam mulai'
+                                    ) : inRange ? (
+                                        'Dipilih'
+                                    ) : (
+                                        <>
+                                            <Plus size={14} aria-hidden />{' '}
+                                            Kosong
+                                        </>
+                                    )}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </Card>
+    );
 }
 
 // ---------- Change history under the table ----------
 
-function ChangeHistory({ roomId, roomName, from, to }: { roomId: string; roomName: string; from: string; to: string }) {
-  const s = useStore()
-  const inRange = (sn?: Snap) => !!sn && sn.roomId === roomId && sn.date >= from && sn.date <= to
-  const entries = s.history
-    .filter((h) => h.action !== 'dibuat' && (inRange(h.snap) || inRange(h.prev)))
-    .sort((a, b) => b.at - a.at)
+function ChangeHistory({
+    roomId,
+    roomName,
+    from,
+    to,
+}: {
+    roomId: string;
+    roomName: string;
+    from: string;
+    to: string;
+}) {
+    const s = useStore();
+    const inRange = (sn?: Snap) =>
+        !!sn && sn.roomId === roomId && sn.date >= from && sn.date <= to;
+    const entries = s.history
+        .filter(
+            (h) =>
+                h.action !== 'dibuat' && (inRange(h.snap) || inRange(h.prev)),
+        )
+        .sort((a, b) => b.at - a.at);
 
-  return (
-    <Card>
-      <CardHeader title="Riwayat perubahan" desc={`${roomName} · ${fmtDateRange(from, to)}`} />
-      {entries.length === 0 ? (
-        <p className="px-5 py-6 text-cap text-abu">Belum ada perubahan atau pembatalan untuk ruangan ini pada minggu ini.</p>
-      ) : (
-        <ul className="divide-y divide-garis">
-          {entries.map((h) => {
-            const actor = s.userOf(h.actorId)
-            const by = `${actor?.name ?? 'Pengguna'} (${actor?.dept ?? '-'})`
-            if (h.action === 'dibatalkan')
-              return (
-                <li key={h.id} className="flex items-start justify-between gap-4 px-5 py-3">
-                  <div className="min-w-0">
-                    <p className="text-abu line-through decoration-abu/70">
-                      <span className="font-semibold">{h.snap.agenda}</span> · {fmtDayMed(h.snap.date)} ·{' '}
-                      <span className="tabular-nums">{fmtRange(h.snap.start, h.snap.end)}</span> · {h.snap.dept}
-                    </p>
-                    <p className="text-cap text-abu">
-                      Dibatalkan oleh {by} · {fmtStamp(h.at)}
-                      {h.reason && ` · Alasan: ${h.reason}`}
-                    </p>
-                  </div>
-                  <StatusLabel tone="err">Batal</StatusLabel>
-                </li>
-              )
-            const changes = h.prev ? describeChange(h.prev, h.snap, s.roomName) : []
-            return (
-              <li key={h.id} className="flex items-start justify-between gap-4 px-5 py-3">
-                <div className="min-w-0">
-                  <p>
-                    <span className="font-semibold">{h.snap.agenda}</span>
-                    {changes.map((c) => (
-                      <span key={c.label}>
-                        {' '}
-                        · {c.label} <span className="text-abu line-through">{c.from}</span> → {c.to}
-                      </span>
-                    ))}
-                  </p>
-                  <p className="text-cap text-abu">
-                    Diubah oleh {by} · {fmtStamp(h.at)}
-                  </p>
-                </div>
-                <StatusLabel tone="neutral">Diubah</StatusLabel>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </Card>
-  )
+    return (
+        <Card>
+            <CardHeader
+                title="Riwayat perubahan"
+                desc={`${roomName} · ${fmtDateRange(from, to)}`}
+            />
+            {entries.length === 0 ? (
+                <p className="text-cap text-abu px-5 py-6">
+                    Belum ada perubahan atau pembatalan untuk ruangan ini pada
+                    minggu ini.
+                </p>
+            ) : (
+                <ul className="divide-garis divide-y">
+                    {entries.map((h) => {
+                        const actor = s.userOf(h.actorId);
+                        const by = `${actor?.name ?? 'Pengguna'} (${actor?.dept ?? '-'})`;
+                        if (h.action === 'dibatalkan')
+                            return (
+                                <li
+                                    key={h.id}
+                                    className="flex items-start justify-between gap-4 px-5 py-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-abu decoration-abu/70 line-through">
+                                            <span className="font-semibold">
+                                                {h.snap.agenda}
+                                            </span>{' '}
+                                            · {fmtDayMed(h.snap.date)} ·{' '}
+                                            <span className="tabular-nums">
+                                                {fmtRange(
+                                                    h.snap.start,
+                                                    h.snap.end,
+                                                )}
+                                            </span>{' '}
+                                            · {h.snap.dept}
+                                        </p>
+                                        <p className="text-cap text-abu">
+                                            Dibatalkan oleh {by} ·{' '}
+                                            {fmtStamp(h.at)}
+                                            {h.reason &&
+                                                ` · Alasan: ${h.reason}`}
+                                        </p>
+                                    </div>
+                                    <StatusLabel tone="err">Batal</StatusLabel>
+                                </li>
+                            );
+                        const changes = h.prev
+                            ? describeChange(h.prev, h.snap, s.roomName)
+                            : [];
+                        return (
+                            <li
+                                key={h.id}
+                                className="flex items-start justify-between gap-4 px-5 py-3"
+                            >
+                                <div className="min-w-0">
+                                    <p>
+                                        <span className="font-semibold">
+                                            {h.snap.agenda}
+                                        </span>
+                                        {changes.map((c) => (
+                                            <span key={c.label}>
+                                                {' '}
+                                                · {c.label}{' '}
+                                                <span className="text-abu line-through">
+                                                    {c.from}
+                                                </span>{' '}
+                                                → {c.to}
+                                            </span>
+                                        ))}
+                                    </p>
+                                    <p className="text-cap text-abu">
+                                        Diubah oleh {by} · {fmtStamp(h.at)}
+                                    </p>
+                                </div>
+                                <StatusLabel tone="neutral">Diubah</StatusLabel>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </Card>
+    );
 }

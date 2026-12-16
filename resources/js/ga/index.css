@@ -2,124 +2,136 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Source Sans 3', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-sans:
+        'Source Sans 3', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+        sans-serif;
 
-  --color-navy: #203449;
-  --color-abu: #5f6e7e;
-  --color-garis: #e3e8ed;
-  --color-latar: #f4f6f8;
-  --color-ok-bg: #e3f2e9;
-  --color-ok: #22633f;
-  --color-wait-bg: #fff4dc;
-  --color-wait: #6e470c;
-  --color-err-bg: #fbe9e9;
-  --color-err: #9b3232;
+    --color-navy: #203449;
+    --color-abu: #5f6e7e;
+    --color-garis: #e3e8ed;
+    --color-latar: #f4f6f8;
+    --color-ok-bg: #e3f2e9;
+    --color-ok: #22633f;
+    --color-wait-bg: #fff4dc;
+    --color-wait: #6e470c;
+    --color-err-bg: #fbe9e9;
+    --color-err: #9b3232;
 
-  --text-page: 24px;
-  --text-page--line-height: 32px;
-  --text-panel: 17px;
-  --text-panel--line-height: 24px;
-  --text-body: 15px;
-  --text-body--line-height: 22px;
-  --text-cap: 13px;
-  --text-cap--line-height: 18px;
+    --text-page: 24px;
+    --text-page--line-height: 32px;
+    --text-panel: 17px;
+    --text-panel--line-height: 24px;
+    --text-body: 15px;
+    --text-body--line-height: 22px;
+    --text-cap: 13px;
+    --text-cap--line-height: 18px;
 
-  --radius-btn: 8px;
-  --radius-menu: 9px;
-  --radius-panel: 10px;
-  --radius-block: 6px;
+    --radius-btn: 8px;
+    --radius-menu: 9px;
+    --radius-panel: 10px;
+    --radius-block: 6px;
 
-  --shadow-panel: 0 1px 2px rgba(32, 52, 73, 0.07), 0 6px 16px rgba(32, 52, 73, 0.06);
-  --shadow-raise: 0 4px 10px rgba(32, 52, 73, 0.22);
+    --shadow-panel:
+        0 1px 2px rgba(32, 52, 73, 0.07), 0 6px 16px rgba(32, 52, 73, 0.06);
+    --shadow-raise: 0 4px 10px rgba(32, 52, 73, 0.22);
 
-  --animate-sheet-up: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-fade-in: fade-in 0.18s ease-out;
-  --animate-panel-in: panel-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-drawer-in: drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-toast-in: toast-in 0.2s ease-out;
+    --animate-sheet-up: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-fade-in: fade-in 0.18s ease-out;
+    --animate-panel-in: panel-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-drawer-in: drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-toast-in: toast-in 0.2s ease-out;
 
-  @keyframes sheet-up {
-    from {
-      transform: translateY(100%);
+    @keyframes sheet-up {
+        from {
+            transform: translateY(100%);
+        }
+        to {
+            transform: translateY(0);
+        }
     }
-    to {
-      transform: translateY(0);
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
     }
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
+    @keyframes panel-in {
+        from {
+            opacity: 0;
+            transform: translateX(8px);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
     }
-    to {
-      opacity: 1;
+    @keyframes drawer-in {
+        from {
+            transform: translateX(24px);
+            opacity: 0;
+        }
+        to {
+            transform: none;
+            opacity: 1;
+        }
     }
-  }
-  @keyframes panel-in {
-    from {
-      opacity: 0;
-      transform: translateX(8px);
+    @keyframes toast-in {
+        from {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
     }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-  @keyframes drawer-in {
-    from {
-      transform: translateX(24px);
-      opacity: 0;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
-  @keyframes toast-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
 }
 
 @layer base {
-  html {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    background: var(--color-latar);
-  }
-
-  body {
-    font-family: var(--font-sans);
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--color-navy);
-    background: var(--color-latar);
-  }
-
-  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
-    outline: 2px solid var(--color-navy);
-    outline-offset: 2px;
-  }
-
-  input[type='date']::-webkit-calendar-picker-indicator,
-  input[type='time']::-webkit-calendar-picker-indicator {
-    opacity: 0.6;
-    cursor: pointer;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      scroll-behavior: auto !important;
-      transition-duration: 0.01ms !important;
+    html {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background: var(--color-latar);
     }
-  }
+
+    body {
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 22px;
+        color: var(--color-navy);
+        background: var(--color-latar);
+    }
+
+    :where(
+        a,
+        button,
+        input,
+        select,
+        textarea,
+        summary,
+        [role='button'],
+        [role='tab']
+    ):focus-visible {
+        outline: 2px solid var(--color-navy);
+        outline-offset: 2px;
+    }
+
+    input[type='date']::-webkit-calendar-picker-indicator,
+    input[type='time']::-webkit-calendar-picker-indicator {
+        opacity: 0.6;
+        cursor: pointer;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
 }

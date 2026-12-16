@@ -1,286 +1,496 @@
-import { useMemo, useState } from 'react'
-import { ChevronRight, ListFilter, RotateCcw } from 'lucide-react'
-import { BookingDetail, BookingForm, draftFromBooking, type Draft, type PanelState } from '../components/BookingPanel'
-import { Drawer, Sheet } from '../components/Panels'
-import { Button, Card, CardHeader, cx, EmptyState, Field, Input, PageHeader, Select, StatusLabel, td, th } from '../components/ui'
-import { useIsDesktop, useNow } from '../lib/hooks'
-import { DEPARTMENTS, describeChange, useStore, type HistoryEntry } from '../lib/store'
-import { addDays, currentWeekStart, fmtDateRange, fmtDayMed, fmtDayShort, fmtRange, fmtStamp, parseIso } from '../lib/time'
+import { useMemo, useState } from 'react';
+import { ChevronRight, ListFilter, RotateCcw } from 'lucide-react';
+import {
+    BookingDetail,
+    BookingForm,
+    draftFromBooking,
+    type Draft,
+    type PanelState,
+} from '../components/BookingPanel';
+import { Drawer, Sheet } from '../components/Panels';
+import {
+    Button,
+    Card,
+    CardHeader,
+    cx,
+    EmptyState,
+    Field,
+    Input,
+    PageHeader,
+    Select,
+    StatusLabel,
+    td,
+    th,
+} from '../components/ui';
+import { useIsDesktop, useNow } from '../lib/hooks';
+import {
+    DEPARTMENTS,
+    describeChange,
+    useStore,
+    type HistoryEntry,
+} from '../lib/store';
+import {
+    addDays,
+    currentWeekStart,
+    fmtDateRange,
+    fmtDayMed,
+    fmtDayShort,
+    fmtRange,
+    fmtStamp,
+    parseIso,
+} from '../lib/time';
 
-type StatusFilter = 'all' | 'terjadwal' | 'batal'
+type StatusFilter = 'all' | 'terjadwal' | 'batal';
 
 export default function KelolaPage() {
-  const s = useStore()
-  const now = useNow()
-  const isDesktop = useIsDesktop()
-  const ws = currentWeekStart(now.date)
-  const [from, setFrom] = useState(ws)
-  const [to, setTo] = useState(addDays(ws, 13))
-  const [fRoom, setFRoom] = useState('all')
-  const [fDept, setFDept] = useState('all')
-  const [fStatus, setFStatus] = useState<StatusFilter>('all')
-  const [panel, setPanel] = useState<PanelState>(null)
-  const [histLimit, setHistLimit] = useState(8)
+    const s = useStore();
+    const now = useNow();
+    const isDesktop = useIsDesktop();
+    const ws = currentWeekStart(now.date);
+    const [from, setFrom] = useState(ws);
+    const [to, setTo] = useState(addDays(ws, 13));
+    const [fRoom, setFRoom] = useState('all');
+    const [fDept, setFDept] = useState('all');
+    const [fStatus, setFStatus] = useState<StatusFilter>('all');
+    const [panel, setPanel] = useState<PanelState>(null);
+    const [histLimit, setHistLimit] = useState(8);
 
-  const depts = useMemo(() => [...new Set([...DEPARTMENTS, ...s.bookings.map((b) => b.dept)])], [s.bookings])
-  const rangeErr = from && to && from > to ? 'Tanggal akhir harus sama atau setelah tanggal awal.' : ''
-  const rows = rangeErr
-    ? []
-    : s.bookings
-        .filter(
-          (b) =>
-            (!from || b.date >= from) &&
-            (!to || b.date <= to) &&
-            (fRoom === 'all' || b.roomId === fRoom) &&
-            (fDept === 'all' || b.dept === fDept) &&
-            (fStatus === 'all' || b.status === fStatus),
-        )
-        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-  const isDefault = from === ws && to === addDays(ws, 13) && fRoom === 'all' && fDept === 'all' && fStatus === 'all'
-  const reset = () => {
-    setFrom(ws)
-    setTo(addDays(ws, 13))
-    setFRoom('all')
-    setFDept('all')
-    setFStatus('all')
-  }
-  const activeId = panel && panel.mode !== 'new' ? panel.bookingId : null
-  const close = () => setPanel(null)
+    const depts = useMemo(
+        () => [...new Set([...DEPARTMENTS, ...s.bookings.map((b) => b.dept)])],
+        [s.bookings],
+    );
+    const rangeErr =
+        from && to && from > to
+            ? 'Tanggal akhir harus sama atau setelah tanggal awal.'
+            : '';
+    const rows = rangeErr
+        ? []
+        : s.bookings
+              .filter(
+                  (b) =>
+                      (!from || b.date >= from) &&
+                      (!to || b.date <= to) &&
+                      (fRoom === 'all' || b.roomId === fRoom) &&
+                      (fDept === 'all' || b.dept === fDept) &&
+                      (fStatus === 'all' || b.status === fStatus),
+              )
+              .sort((a, b) =>
+                  (a.date + a.start).localeCompare(b.date + b.start),
+              );
+    const isDefault =
+        from === ws &&
+        to === addDays(ws, 13) &&
+        fRoom === 'all' &&
+        fDept === 'all' &&
+        fStatus === 'all';
+    const reset = () => {
+        setFrom(ws);
+        setTo(addDays(ws, 13));
+        setFRoom('all');
+        setFDept('all');
+        setFStatus('all');
+    };
+    const activeId = panel && panel.mode !== 'new' ? panel.bookingId : null;
+    const close = () => setPanel(null);
 
-  const panelContent =
-    panel &&
-    (panel.mode === 'detail' ? (
-      <BookingDetail
-        key={panel.bookingId}
-        bookingId={panel.bookingId}
-        adminMode
-        onClose={close}
-        onEdit={(b) => setPanel({ mode: 'edit', bookingId: b.id, draft: draftFromBooking(b) })}
-        onCancelled={() => undefined}
-      />
-    ) : panel.mode === 'edit' ? (
-      <BookingForm
-        key={panel.bookingId}
-        mode="edit"
-        bookingId={panel.bookingId}
-        draft={panel.draft}
-        autoFocus={false}
-        onChange={(patch: Partial<Draft>) => setPanel((p) => (p && p.mode === 'edit' ? { ...p, draft: { ...p.draft, ...patch } } : p))}
-        onClose={() => setPanel({ mode: 'detail', bookingId: panel.bookingId })}
-        onSaved={(ids) => setPanel({ mode: 'detail', bookingId: ids[0] })}
-      />
-    ) : null)
+    const panelContent =
+        panel &&
+        (panel.mode === 'detail' ? (
+            <BookingDetail
+                key={panel.bookingId}
+                bookingId={panel.bookingId}
+                adminMode
+                onClose={close}
+                onEdit={(b) =>
+                    setPanel({
+                        mode: 'edit',
+                        bookingId: b.id,
+                        draft: draftFromBooking(b),
+                    })
+                }
+                onCancelled={() => undefined}
+            />
+        ) : panel.mode === 'edit' ? (
+            <BookingForm
+                key={panel.bookingId}
+                mode="edit"
+                bookingId={panel.bookingId}
+                draft={panel.draft}
+                autoFocus={false}
+                onChange={(patch: Partial<Draft>) =>
+                    setPanel((p) =>
+                        p && p.mode === 'edit'
+                            ? { ...p, draft: { ...p.draft, ...patch } }
+                            : p,
+                    )
+                }
+                onClose={() =>
+                    setPanel({ mode: 'detail', bookingId: panel.bookingId })
+                }
+                onSaved={(ids) =>
+                    setPanel({ mode: 'detail', bookingId: ids[0] })
+                }
+            />
+        ) : null);
 
-  const statusLabel = (st: 'terjadwal' | 'batal') =>
-    st === 'batal' ? <StatusLabel tone="err">Batal</StatusLabel> : <StatusLabel tone="ok">Terjadwal</StatusLabel>
+    const statusLabel = (st: 'terjadwal' | 'batal') =>
+        st === 'batal' ? (
+            <StatusLabel tone="err">Batal</StatusLabel>
+        ) : (
+            <StatusLabel tone="ok">Terjadwal</StatusLabel>
+        );
 
-  const history = [...s.history].sort((a, b) => b.at - a.at)
+    const history = [...s.history].sort((a, b) => b.at - a.at);
 
-  return (
-    <div>
-      <PageHeader title="Kelola Pemesanan" desc="Semua pemesanan ruang rapat. Klik baris untuk melihat detail, mengubah jadwal, atau membatalkan." />
+    return (
+        <div>
+            <PageHeader
+                title="Kelola Pemesanan"
+                desc="Semua pemesanan ruang rapat. Klik baris untuk melihat detail, mengubah jadwal, atau membatalkan."
+            />
 
-      <Card className="mb-4 p-4">
-        <div className={cx('grid gap-3', isDesktop ? 'grid-cols-5' : 'grid-cols-2')}>
-          <Field label="Dari tanggal" htmlFor="f-from">
-            <Input id="f-from" type="date" value={from} invalid={!!rangeErr} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label="Sampai tanggal" htmlFor="f-to">
-            <Input id="f-to" type="date" value={to} invalid={!!rangeErr} onChange={(e) => setTo(e.target.value)} />
-          </Field>
-          <Field label="Ruangan" htmlFor="f-room">
-            <Select id="f-room" value={fRoom} onChange={(e) => setFRoom(e.target.value)}>
-              <option value="all">Semua ruangan</option>
-              {s.rooms.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                  {r.active ? '' : ' (nonaktif)'}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Bagian" htmlFor="f-dept">
-            <Select id="f-dept" value={fDept} onChange={(e) => setFDept(e.target.value)}>
-              <option value="all">Semua bagian</option>
-              {depts.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Status" htmlFor="f-status" className={cx(!isDesktop && 'col-span-2')}>
-            <Select id="f-status" value={fStatus} onChange={(e) => setFStatus(e.target.value as StatusFilter)}>
-              <option value="all">Semua status</option>
-              <option value="terjadwal">Terjadwal</option>
-              <option value="batal">Batal</option>
-            </Select>
-          </Field>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          {rangeErr ? (
-            <p className="text-cap text-err" role="alert">
-              {rangeErr}
-            </p>
-          ) : (
-            <p className="text-cap text-abu">
-              {rows.length} pemesanan{from && to ? ` · ${fmtDateRange(from, to)}` : ''}
-            </p>
-          )}
-          {!isDefault && (
-            <Button variant="ghost" icon={RotateCcw} onClick={reset}>
-              Atur ulang filter
-            </Button>
-          )}
-        </div>
-      </Card>
-
-      <Card className="mb-4">
-        {rows.length === 0 ? (
-          <EmptyState
-            icon={ListFilter}
-            title="Tidak ada pemesanan yang cocok"
-            desc="Ubah rentang tanggal atau filter untuk melihat pemesanan lain."
-            action={!isDefault ? <Button onClick={reset}>Atur ulang filter</Button> : undefined}
-          />
-        ) : isDesktop ? (
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-garis">
-                <th className={th}>Tanggal</th>
-                <th className={th}>Jam</th>
-                <th className={th}>Ruangan</th>
-                <th className={th}>Agenda</th>
-                <th className={th}>Pemesan</th>
-                <th className={th}>Bagian</th>
-                <th className={th}>Status</th>
-                <th className={th}>
-                  <span className="sr-only">Aksi</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-garis">
-              {rows.map((b) => (
-                <tr
-                  key={b.id}
-                  onClick={() => setPanel({ mode: 'detail', bookingId: b.id })}
-                  className={cx('cursor-pointer transition-colors hover:bg-latar', activeId === b.id && 'bg-latar')}
+            <Card className="mb-4 p-4">
+                <div
+                    className={cx(
+                        'grid gap-3',
+                        isDesktop ? 'grid-cols-5' : 'grid-cols-2',
+                    )}
                 >
-                  <td className={cx(td, 'whitespace-nowrap')}>
-                    {fmtDayShort(b.date)}
-                    <span className="block text-cap text-abu">{parseIso(b.date).getFullYear()}</span>
-                  </td>
-                  <td className={cx(td, 'whitespace-nowrap tabular-nums')}>{fmtRange(b.start, b.end)}</td>
-                  <td className={td}>{s.roomName(b.roomId)}</td>
-                  <td className={cx(td, 'font-semibold', b.status === 'batal' && 'text-abu line-through')}>{b.agenda}</td>
-                  <td className={td}>{s.userOf(b.userId)?.name ?? '-'}</td>
-                  <td className={td}>{b.dept}</td>
-                  <td className={td}>{statusLabel(b.status)}</td>
-                  <td className={cx(td, 'py-1 text-right')}>
-                    <Button variant="ghost" aria-label={`Detail ${b.agenda}`} className="px-3">
-                      Detail <ChevronRight size={16} aria-hidden />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <ul className="divide-y divide-garis">
-            {rows.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  onClick={() => setPanel({ mode: 'detail', bookingId: b.id })}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left active:bg-latar"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-cap text-abu">
-                      {fmtDayMed(b.date)} · <span className="tabular-nums">{fmtRange(b.start, b.end)}</span>
-                    </p>
-                    <p className={cx('font-semibold break-words', b.status === 'batal' && 'text-abu line-through')}>{b.agenda}</p>
-                    <p className="text-cap text-abu">
-                      {s.roomName(b.roomId)} · {s.userOf(b.userId)?.name ?? '-'} · {b.dept}
-                    </p>
-                  </div>
-                  {statusLabel(b.status)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                    <Field label="Dari tanggal" htmlFor="f-from">
+                        <Input
+                            id="f-from"
+                            type="date"
+                            value={from}
+                            invalid={!!rangeErr}
+                            onChange={(e) => setFrom(e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Sampai tanggal" htmlFor="f-to">
+                        <Input
+                            id="f-to"
+                            type="date"
+                            value={to}
+                            invalid={!!rangeErr}
+                            onChange={(e) => setTo(e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Ruangan" htmlFor="f-room">
+                        <Select
+                            id="f-room"
+                            value={fRoom}
+                            onChange={(e) => setFRoom(e.target.value)}
+                        >
+                            <option value="all">Semua ruangan</option>
+                            {s.rooms.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                    {r.name}
+                                    {r.active ? '' : ' (nonaktif)'}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field label="Bagian" htmlFor="f-dept">
+                        <Select
+                            id="f-dept"
+                            value={fDept}
+                            onChange={(e) => setFDept(e.target.value)}
+                        >
+                            <option value="all">Semua bagian</option>
+                            {depts.map((d) => (
+                                <option key={d} value={d}>
+                                    {d}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field
+                        label="Status"
+                        htmlFor="f-status"
+                        className={cx(!isDesktop && 'col-span-2')}
+                    >
+                        <Select
+                            id="f-status"
+                            value={fStatus}
+                            onChange={(e) =>
+                                setFStatus(e.target.value as StatusFilter)
+                            }
+                        >
+                            <option value="all">Semua status</option>
+                            <option value="terjadwal">Terjadwal</option>
+                            <option value="batal">Batal</option>
+                        </Select>
+                    </Field>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    {rangeErr ? (
+                        <p className="text-cap text-err" role="alert">
+                            {rangeErr}
+                        </p>
+                    ) : (
+                        <p className="text-cap text-abu">
+                            {rows.length} pemesanan
+                            {from && to ? ` · ${fmtDateRange(from, to)}` : ''}
+                        </p>
+                    )}
+                    {!isDefault && (
+                        <Button
+                            variant="ghost"
+                            icon={RotateCcw}
+                            onClick={reset}
+                        >
+                            Atur ulang filter
+                        </Button>
+                    )}
+                </div>
+            </Card>
 
-      <Card>
-        <CardHeader title="Riwayat perubahan" desc="Siapa, kapan, dan apa yang diubah pada pemesanan" />
-        {history.length === 0 ? (
-          <p className="px-5 py-6 text-cap text-abu">Belum ada riwayat.</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-garis">
-              {history.slice(0, histLimit).map((h) => (
-                <HistoryRow key={h.id} h={h} />
-              ))}
-            </ul>
-            {history.length > histLimit && (
-              <div className="border-t border-garis px-5 py-3">
-                <Button variant="ghost" onClick={() => setHistLimit((n) => n + 10)}>
-                  Tampilkan lebih banyak
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </Card>
+            <Card className="mb-4">
+                {rows.length === 0 ? (
+                    <EmptyState
+                        icon={ListFilter}
+                        title="Tidak ada pemesanan yang cocok"
+                        desc="Ubah rentang tanggal atau filter untuk melihat pemesanan lain."
+                        action={
+                            !isDefault ? (
+                                <Button onClick={reset}>
+                                    Atur ulang filter
+                                </Button>
+                            ) : undefined
+                        }
+                    />
+                ) : isDesktop ? (
+                    <table className="w-full text-left">
+                        <thead>
+                            <tr className="border-garis border-b">
+                                <th className={th}>Tanggal</th>
+                                <th className={th}>Jam</th>
+                                <th className={th}>Ruangan</th>
+                                <th className={th}>Agenda</th>
+                                <th className={th}>Pemesan</th>
+                                <th className={th}>Bagian</th>
+                                <th className={th}>Status</th>
+                                <th className={th}>
+                                    <span className="sr-only">Aksi</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-garis divide-y">
+                            {rows.map((b) => (
+                                <tr
+                                    key={b.id}
+                                    onClick={() =>
+                                        setPanel({
+                                            mode: 'detail',
+                                            bookingId: b.id,
+                                        })
+                                    }
+                                    className={cx(
+                                        'cursor-pointer transition-colors hover:bg-latar',
+                                        activeId === b.id && 'bg-latar',
+                                    )}
+                                >
+                                    <td className={cx(td, 'whitespace-nowrap')}>
+                                        {fmtDayShort(b.date)}
+                                        <span className="text-cap text-abu block">
+                                            {parseIso(b.date).getFullYear()}
+                                        </span>
+                                    </td>
+                                    <td
+                                        className={cx(
+                                            td,
+                                            'whitespace-nowrap tabular-nums',
+                                        )}
+                                    >
+                                        {fmtRange(b.start, b.end)}
+                                    </td>
+                                    <td className={td}>
+                                        {s.roomName(b.roomId)}
+                                    </td>
+                                    <td
+                                        className={cx(
+                                            td,
+                                            'font-semibold',
+                                            b.status === 'batal' &&
+                                                'text-abu line-through',
+                                        )}
+                                    >
+                                        {b.agenda}
+                                    </td>
+                                    <td className={td}>
+                                        {s.userOf(b.userId)?.name ?? '-'}
+                                    </td>
+                                    <td className={td}>{b.dept}</td>
+                                    <td className={td}>
+                                        {statusLabel(b.status)}
+                                    </td>
+                                    <td className={cx(td, 'py-1 text-right')}>
+                                        <Button
+                                            variant="ghost"
+                                            aria-label={`Detail ${b.agenda}`}
+                                            className="px-3"
+                                        >
+                                            Detail{' '}
+                                            <ChevronRight
+                                                size={16}
+                                                aria-hidden
+                                            />
+                                        </Button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                ) : (
+                    <ul className="divide-garis divide-y">
+                        {rows.map((b) => (
+                            <li key={b.id}>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setPanel({
+                                            mode: 'detail',
+                                            bookingId: b.id,
+                                        })
+                                    }
+                                    className="active:bg-latar flex w-full items-start gap-3 px-4 py-3 text-left"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-cap text-abu">
+                                            {fmtDayMed(b.date)} ·{' '}
+                                            <span className="tabular-nums">
+                                                {fmtRange(b.start, b.end)}
+                                            </span>
+                                        </p>
+                                        <p
+                                            className={cx(
+                                                'font-semibold break-words',
+                                                b.status === 'batal' &&
+                                                    'text-abu line-through',
+                                            )}
+                                        >
+                                            {b.agenda}
+                                        </p>
+                                        <p className="text-cap text-abu">
+                                            {s.roomName(b.roomId)} ·{' '}
+                                            {s.userOf(b.userId)?.name ?? '-'} ·{' '}
+                                            {b.dept}
+                                        </p>
+                                    </div>
+                                    {statusLabel(b.status)}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Card>
 
-      {panelContent &&
-        (isDesktop ? (
-          <Drawer label="Detail pemesanan" onClose={close}>
-            {panelContent}
-          </Drawer>
-        ) : (
-          <Sheet label="Detail pemesanan" onClose={close}>
-            {panelContent}
-          </Sheet>
-        ))}
-    </div>
-  )
+            <Card>
+                <CardHeader
+                    title="Riwayat perubahan"
+                    desc="Siapa, kapan, dan apa yang diubah pada pemesanan"
+                />
+                {history.length === 0 ? (
+                    <p className="text-cap text-abu px-5 py-6">
+                        Belum ada riwayat.
+                    </p>
+                ) : (
+                    <>
+                        <ul className="divide-garis divide-y">
+                            {history.slice(0, histLimit).map((h) => (
+                                <HistoryRow key={h.id} h={h} />
+                            ))}
+                        </ul>
+                        {history.length > histLimit && (
+                            <div className="border-garis border-t px-5 py-3">
+                                <Button
+                                    variant="ghost"
+                                    onClick={() => setHistLimit((n) => n + 10)}
+                                >
+                                    Tampilkan lebih banyak
+                                </Button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </Card>
+
+            {panelContent &&
+                (isDesktop ? (
+                    <Drawer label="Detail pemesanan" onClose={close}>
+                        {panelContent}
+                    </Drawer>
+                ) : (
+                    <Sheet label="Detail pemesanan" onClose={close}>
+                        {panelContent}
+                    </Sheet>
+                ))}
+        </div>
+    );
 }
 
 function HistoryRow({ h }: { h: HistoryEntry }) {
-  const s = useStore()
-  const actor = s.userOf(h.actorId)
-  const verb = h.action === 'dibuat' ? 'membuat' : h.action === 'diubah' ? 'mengubah' : 'membatalkan'
-  const changes = h.prev ? describeChange(h.prev, h.snap, s.roomName) : []
-  return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
-      <span className="w-24 shrink-0 pt-0.5">
-        {h.action === 'dibatalkan' ? (
-          <StatusLabel tone="err">Batal</StatusLabel>
-        ) : h.action === 'diubah' ? (
-          <StatusLabel tone="neutral">Diubah</StatusLabel>
-        ) : (
-          <StatusLabel tone="ok">Dibuat</StatusLabel>
-        )}
-      </span>
-      <div className="min-w-0 flex-1 basis-[240px]">
-        <p>
-          <span className="font-semibold">{actor?.name ?? 'Pengguna'}</span>
-          <span className="text-abu"> ({actor?.dept ?? '-'})</span> {verb} pesanan{' '}
-          <span className={cx('font-semibold', h.action === 'dibatalkan' && 'line-through')}>{h.snap.agenda}</span>
-          {h.action === 'dibuat' && (h.count ?? 1) > 1 && <span className="text-abu"> · rutin {h.count} minggu</span>}
-        </p>
-        <p className="text-cap text-abu">
-          {s.roomName(h.snap.roomId)} · {fmtDayMed(h.snap.date)} · <span className="tabular-nums">{fmtRange(h.snap.start, h.snap.end)}</span>
-        </p>
-        {changes.map((c) => (
-          <p key={c.label} className="text-cap text-abu">
-            {c.label}: <span className="line-through">{c.from}</span> → <span className="text-navy">{c.to}</span>
-          </p>
-        ))}
-        {h.reason && <p className="text-cap text-abu">Alasan: {h.reason}</p>}
-      </div>
-      <span className="shrink-0 text-cap text-abu tabular-nums">{fmtStamp(h.at)}</span>
-    </li>
-  )
+    const s = useStore();
+    const actor = s.userOf(h.actorId);
+    const verb =
+        h.action === 'dibuat'
+            ? 'membuat'
+            : h.action === 'diubah'
+              ? 'mengubah'
+              : 'membatalkan';
+    const changes = h.prev ? describeChange(h.prev, h.snap, s.roomName) : [];
+    return (
+        <li className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
+            <span className="w-24 shrink-0 pt-0.5">
+                {h.action === 'dibatalkan' ? (
+                    <StatusLabel tone="err">Batal</StatusLabel>
+                ) : h.action === 'diubah' ? (
+                    <StatusLabel tone="neutral">Diubah</StatusLabel>
+                ) : (
+                    <StatusLabel tone="ok">Dibuat</StatusLabel>
+                )}
+            </span>
+            <div className="min-w-0 flex-1 basis-[240px]">
+                <p>
+                    <span className="font-semibold">
+                        {actor?.name ?? 'Pengguna'}
+                    </span>
+                    <span className="text-abu"> ({actor?.dept ?? '-'})</span>{' '}
+                    {verb} pesanan{' '}
+                    <span
+                        className={cx(
+                            'font-semibold',
+                            h.action === 'dibatalkan' && 'line-through',
+                        )}
+                    >
+                        {h.snap.agenda}
+                    </span>
+                    {h.action === 'dibuat' && (h.count ?? 1) > 1 && (
+                        <span className="text-abu">
+                            {' '}
+                            · rutin {h.count} minggu
+                        </span>
+                    )}
+                </p>
+                <p className="text-cap text-abu">
+                    {s.roomName(h.snap.roomId)} · {fmtDayMed(h.snap.date)} ·{' '}
+                    <span className="tabular-nums">
+                        {fmtRange(h.snap.start, h.snap.end)}
+                    </span>
+                </p>
+                {changes.map((c) => (
+                    <p key={c.label} className="text-cap text-abu">
+                        {c.label}:{' '}
+                        <span className="line-through">{c.from}</span> →{' '}
+                        <span className="text-navy">{c.to}</span>
+                    </p>
+                ))}
+                {h.reason && (
+                    <p className="text-cap text-abu">Alasan: {h.reason}</p>
+                )}
+            </div>
+            <span className="text-cap text-abu shrink-0 tabular-nums">
+                {fmtStamp(h.at)}
+            </span>
+        </li>
+    );
 }
