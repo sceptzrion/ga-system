@@ -9,7 +9,6 @@ import {
     ChevronDown,
     ChevronRight,
     ClipboardList,
-    Clock,
     Database,
     Ellipsis,
     House,
@@ -593,14 +592,11 @@ function LiveClock() {
     return (
         <div
             aria-label={`${dateText}, pukul ${time}`}
-            className="text-cap text-abu mr-2 flex items-center gap-2 whitespace-nowrap tabular-nums"
+            className="text-cap text-abu mr-2 flex items-center gap-2.5 whitespace-nowrap tabular-nums"
         >
             <span>{dateText}</span>
-            <span aria-hidden>·</span>
-            <span className="text-body text-navy flex items-center gap-1.5 font-medium">
-                <Clock size={15} className="text-abu" aria-hidden />
-                {time}
-            </span>
+            <span className="bg-garis h-3.5 w-px" aria-hidden />
+            <span className="text-navy font-semibold">{time}</span>
         </div>
     );
 }
