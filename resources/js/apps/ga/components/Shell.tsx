@@ -48,7 +48,7 @@ export const RUANG_CHILDREN: NavChild[] = [
     { label: 'Jadwal', path: '/meeting-rooms' },
     { label: 'Data ruangan', path: '/meeting-rooms/rooms' },
     { label: 'Kelola jadwal', path: '/meeting-rooms/bookings' },
-    { label: 'Pengaturan ruang', path: '/meeting-rooms/settings' },
+    { label: 'Pengaturan rapat', path: '/meeting-rooms/settings' },
 ];
 export const MASTER_CHILDREN: NavChild[] = [
     { label: 'Divisi', path: '/master/departments' },

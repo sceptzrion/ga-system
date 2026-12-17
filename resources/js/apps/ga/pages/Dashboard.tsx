@@ -52,7 +52,7 @@ export default function Dashboard() {
             path: '/meeting-rooms/bookings',
         },
         {
-            label: 'Pengaturan ruang',
+            label: 'Pengaturan rapat',
             desc: 'Prioritas, batas & jam operasional',
             path: '/meeting-rooms/settings',
         },

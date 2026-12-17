@@ -87,7 +87,7 @@ export default function PengaturanPage() {
                         <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                             <div>
                                 <p className="font-semibold">
-                                    Pengaturan Ruang Rapat
+                                    Pengaturan Rapat
                                 </p>
                                 <p className="text-cap text-abu">
                                     Prioritas jenis rapat, batas waktu

@@ -92,13 +92,13 @@ export default function PengaturanRuangPage() {
     return (
         <div>
             <PageHeader
-                title="Pengaturan Ruang Rapat"
+                title="Pengaturan Rapat"
                 desc="Aturan khusus penjadwalan ruang rapat: jenis rapat & prioritas, batas waktu, serta hari dan slot jam operasional."
             />
 
             <div className="mb-5">
                 <Segmented
-                    label="Bagian pengaturan ruang rapat"
+                    label="Bagian pengaturan rapat"
                     value={tab}
                     onChange={setTab}
                     className={cx(!isDesktop && 'w-full')}

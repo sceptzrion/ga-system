@@ -58,7 +58,7 @@ const ROUTES: Record<
         el: () => <KelolaPage />,
     },
     '/meeting-rooms/settings': {
-        crumbs: ['Ruang Rapat', 'Pengaturan Ruang'],
+        crumbs: ['Ruang Rapat', 'Pengaturan Rapat'],
         feature: 'kelola-ruang-rapat',
         el: () => <PengaturanRuangPage />,
     },
