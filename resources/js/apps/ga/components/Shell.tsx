@@ -20,7 +20,13 @@ import {
 } from 'lucide-react';
 import { can } from '../lib/access';
 import { useNow } from '../lib/hooks';
-import { PERSONA, toUrl, useStore, type Role } from '../lib/store';
+import {
+    PERSONA,
+    toUrl,
+    useStore,
+    type MeetingRoomAccess,
+    type Role,
+} from '../lib/store';
 import {
     addDays,
     fmtDayMed,
@@ -287,11 +293,11 @@ function usePopover() {
 function isRouteAllowed(
     role: Role,
     route: string,
-    requireLoginForMeetingRooms: boolean,
+    meetingRoomAccess: MeetingRoomAccess,
 ) {
     if (route === '/dashboard') return true;
     if (route === '/meeting-rooms')
-        return can(role, 'ruang-rapat', { requireLoginForMeetingRooms });
+        return can(role, 'ruang-rapat', { meetingRoomAccess });
     if (route === '/vehicles') return can(role, 'mobil');
     if (route === '/goods') return can(role, 'barang');
     if (route === '/stationery') return can(role, 'atk');
@@ -308,9 +314,12 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
         {
             role: 'tamu',
             title: 'Tanpa login (Tamu)',
-            sub: s.ops.requireLoginForMeetingRooms
-                ? 'Perlu login untuk semua modul'
-                : 'Hanya akses Ruang Rapat',
+            sub:
+                s.ops.meetingRoomAccess === 'public'
+                    ? 'Hanya akses Ruang Rapat'
+                    : s.ops.meetingRoomAccess === 'qr-only'
+                      ? 'Ruang Rapat hanya lewat QR ruangan'
+                      : 'Perlu login untuk semua modul',
         },
         {
             role: 'user',
@@ -350,7 +359,7 @@ export function RoleSwitch({ onDone }: { onDone?: () => void }) {
                                         !isRouteAllowed(
                                             o.role,
                                             s.route,
-                                            s.ops.requireLoginForMeetingRooms,
+                                            s.ops.meetingRoomAccess,
                                         )
                                     )
                                         s.navigate('/dashboard');
@@ -550,7 +559,7 @@ function AccountMenu() {
                                     !isRouteAllowed(
                                         'tamu',
                                         s.route,
-                                        s.ops.requireLoginForMeetingRooms,
+                                        s.ops.meetingRoomAccess,
                                     )
                                 )
                                     s.navigate('/dashboard');
@@ -868,8 +877,7 @@ export function BottomNav() {
                                                 !isRouteAllowed(
                                                     'tamu',
                                                     s.route,
-                                                    s.ops
-                                                        .requireLoginForMeetingRooms,
+                                                    s.ops.meetingRoomAccess,
                                                 )
                                             )
                                                 s.navigate('/dashboard');
@@ -891,9 +899,13 @@ export function BottomNav() {
                                             Belum masuk
                                         </p>
                                         <p className="text-cap text-abu">
-                                            {s.ops.requireLoginForMeetingRooms
-                                                ? 'Masuk untuk mengakses layanan GA.'
-                                                : 'Ruang Rapat terbuka langsung.'}
+                                            {s.ops.meetingRoomAccess ===
+                                            'public'
+                                                ? 'Ruang Rapat terbuka langsung.'
+                                                : s.ops.meetingRoomAccess ===
+                                                    'qr-only'
+                                                  ? 'Masuk untuk semua ruang, atau scan QR di pintu ruangan.'
+                                                  : 'Masuk untuk mengakses layanan GA.'}
                                         </p>
                                     </div>
                                     <button

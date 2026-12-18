@@ -58,11 +58,15 @@ export interface User {
     active: boolean;
 }
 
+export type MeetingRoomAccess = 'public' | 'qr-only' | 'login-required';
+
 export interface Room {
     id: string;
     name: string;
     location: string;
     active: boolean;
+    /** Token acak non-tebak untuk URL QR statis ruangan (/qr/{qrToken}). */
+    qrToken: string;
     /** Alasan penonaktifan sementara (renovasi, steril tamu, dll). */
     inactiveReason?: string;
 }
@@ -107,8 +111,8 @@ export interface OpsSettings {
     maxAdvanceMonths: number;
     /** Pengaturan jenis rapat & urutan prioritas saat terjadi bentrok. */
     priority: PriorityConfig;
-    /** Bila aktif, Ruang Rapat hanya dapat diakses setelah login (User / Admin). */
-    requireLoginForMeetingRooms: boolean;
+    /** Mode akses Ruang Rapat: terbuka semua, khusus QR lokasi (non-login), atau wajib login. */
+    meetingRoomAccess: MeetingRoomAccess;
 }
 
 export interface Snap {
@@ -151,7 +155,10 @@ export type BookingPatch = Partial<
         | 'bookerEmail'
     >
 >;
-export type RoomInput = Omit<Room, 'id' | 'active'> & { id?: string };
+export type RoomInput = Omit<
+    Room,
+    'id' | 'active' | 'qrToken' | 'inactiveReason'
+> & { id?: string };
 export type UserInput = Omit<User, 'id' | 'active' | 'password'> & {
     id?: string;
     password?: string;
@@ -209,7 +216,7 @@ export const DEFAULT_OPS: OpsSettings = {
     maxAdvanceEnabled: true,
     maxAdvanceMonths: 1,
     priority: DEFAULT_PRIORITY,
-    requireLoginForMeetingRooms: false,
+    meetingRoomAccess: 'qr-only',
 };
 
 /** Akun contoh untuk peran yang butuh login (pengalih peran prototipe). Tamu tidak punya akun. */
@@ -220,6 +227,21 @@ export const PERSONA: Record<AccountRole, string> = {
 
 let idSeq = 1000;
 export const uid = (prefix: string) => `${prefix}${++idSeq}`;
+
+const QR_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function makeQrToken(len = 12): string {
+    const bytes = new Uint8Array(len);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < len; i++)
+            bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let out = '';
+    for (let i = 0; i < len; i++)
+        out += QR_ALPHABET[bytes[i] % QR_ALPHABET.length];
+    return out;
+}
 
 // ---------- Schedule helpers ----------
 
@@ -447,36 +469,42 @@ function buildSeed(): Db {
             name: 'Meeting Besar',
             location: 'Office 1',
             active: true,
+            qrToken: 'k7m2p9x4q1w8',
         },
         {
             id: 'r-kecil',
             name: 'Meeting Kecil',
             location: 'Office 1',
             active: true,
+            qrToken: 'v3n8r5t2y6h4',
         },
         {
             id: 'r-training-1',
             name: 'Training 1',
             location: 'Office 2',
             active: true,
+            qrToken: 'b9d4f7j2m5p3',
         },
         {
             id: 'r-training-2',
             name: 'Training 2',
             location: 'Office 2',
             active: true,
+            qrToken: 'c6g3k8n2q7s5',
         },
         {
             id: 'r-training-3',
             name: 'Training 3',
             location: 'Office 2',
             active: true,
+            qrToken: 'e4h9m3r6w2z8',
         },
         {
             id: 'r-quality',
             name: 'Meeting Quality',
             location: 'Quality',
             active: true,
+            qrToken: 'p5t8x2a9d4f6',
         },
     ];
 
@@ -841,6 +869,7 @@ interface Store extends Db {
     cancelBookings: (ids: string[], actor: Actor, reason?: string) => void;
     saveRoom: (input: RoomInput) => void;
     setRoomActive: (id: string, active: boolean, reason?: string) => void;
+    regenerateRoomQrToken: (id: string) => string;
     deleteRoom: (id: string) => void;
     saveUser: (input: UserInput) => void;
     setUserActive: (id: string, active: boolean) => void;
@@ -1180,9 +1209,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 };
             return {
                 ...d,
-                rooms: [...d.rooms, { ...input, id: uid('r'), active: true }],
+                rooms: [
+                    ...d.rooms,
+                    {
+                        ...input,
+                        id: uid('r'),
+                        active: true,
+                        qrToken: makeQrToken(),
+                    },
+                ],
             };
         });
+    }, []);
+    const regenerateRoomQrToken = useCallback((id: string) => {
+        const token = makeQrToken();
+        setDb((d) => ({
+            ...d,
+            rooms: d.rooms.map((r) =>
+                r.id === id ? { ...r, qrToken: token } : r,
+            ),
+        }));
+        return token;
     }, []);
     const setRoomActive = useCallback(
         (id: string, active: boolean, reason?: string) => {
@@ -1325,6 +1372,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             cancelBookings,
             saveRoom,
             setRoomActive,
+            regenerateRoomQrToken,
             deleteRoom,
             saveUser,
             setUserActive,
@@ -1354,6 +1402,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             cancelBookings,
             saveRoom,
             setRoomActive,
+            regenerateRoomQrToken,
             deleteRoom,
             saveUser,
             setUserActive,

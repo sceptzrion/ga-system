@@ -47,6 +47,7 @@ import {
     spanOf,
     useStore,
     type Booking,
+    type Room,
     type Slot,
     type Snap,
 } from '../lib/store';
@@ -99,11 +100,21 @@ function defaultDay(dates: string[], today: string) {
     );
 }
 
-export default function JadwalPage() {
+export default function JadwalPage({ qrRoom }: { qrRoom?: Room } = {}) {
     const s = useStore();
     const isDesktop = useIsDesktop();
     const now = useNow();
-    const allRooms = s.rooms;
+    const allRooms = useMemo(
+        () =>
+            qrRoom
+                ? s.rooms.filter(
+                      (r) =>
+                          r.location.trim().toLowerCase() ===
+                          qrRoom.location.trim().toLowerCase(),
+                  )
+                : s.rooms,
+        [s.rooms, qrRoom],
+    );
     const activeRooms = useMemo(
         () => allRooms.filter((r) => r.active),
         [allRooms],
@@ -121,6 +132,7 @@ export default function JadwalPage() {
         currentWeekStart(now.date),
     );
     const [roomId, setRoomId] = useState<string>(() => {
+        if (qrRoom) return qrRoom.id;
         const want = s.intent?.roomId;
         return (
             (want && allRooms.some((r) => r.id === want)
@@ -142,6 +154,15 @@ export default function JadwalPage() {
         null,
     );
     const [pickErr, setPickErr] = useState('');
+
+    useEffect(() => {
+        if (qrRoom) {
+            setRoomId(qrRoom.id);
+            setPanel(null);
+            setPick(null);
+            setPickErr('');
+        }
+    }, [qrRoom?.id]);
 
     const room = allRooms.find((r) => r.id === roomId);
     const roomKey = allRooms.map((r) => r.id).join(',');
@@ -397,6 +418,7 @@ export default function JadwalPage() {
                 onChange={updateDraft}
                 onClose={close}
                 autoFocus={isDesktop}
+                allowedLocation={qrRoom?.location}
                 onSaved={(ids) => {
                     close();
                     setFlash(ids);

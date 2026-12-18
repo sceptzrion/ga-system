@@ -5,11 +5,13 @@ import {
     Pencil,
     Plus,
     Power,
+    QrCode,
     Search,
     SearchX,
     Trash2,
 } from 'lucide-react';
 import { Dialog, Drawer, PanelFrame, Sheet } from '../components/Panels';
+import { RoomQrModal } from '../components/RoomQrModal';
 import {
     Button,
     Card,
@@ -55,6 +57,7 @@ export default function RuanganPage() {
     } | null>(null);
     const [deactReason, setDeactReason] = useState('');
     const [deactErr, setDeactErr] = useState('');
+    const [qrRoomId, setQrRoomId] = useState<string | null>(null);
 
     const existingLocations = useMemo(
         () => [
@@ -405,6 +408,16 @@ export default function RuanganPage() {
                                         >
                                             <Button
                                                 variant="ghost"
+                                                icon={QrCode}
+                                                onClick={() =>
+                                                    setQrRoomId(r.id)
+                                                }
+                                                className="px-3"
+                                            >
+                                                QR
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
                                                 icon={Pencil}
                                                 onClick={() => openForm(r)}
                                                 className="px-3"
@@ -445,6 +458,13 @@ export default function RuanganPage() {
                                             )}
                                         </div>
                                     </div>
+                                    <Button
+                                        iconOnly
+                                        variant="ghost"
+                                        icon={QrCode}
+                                        aria-label={`Kode QR ${r.name}`}
+                                        onClick={() => setQrRoomId(r.id)}
+                                    />
                                     <Button
                                         iconOnly
                                         variant="ghost"
@@ -628,6 +648,16 @@ export default function RuanganPage() {
                         </p>
                     </Dialog>
                 ))}
+            {qrRoomId &&
+                (() => {
+                    const qrRoom = s.rooms.find((r) => r.id === qrRoomId);
+                    return qrRoom ? (
+                        <RoomQrModal
+                            room={qrRoom}
+                            onClose={() => setQrRoomId(null)}
+                        />
+                    ) : null;
+                })()}
         </div>
     );
 }

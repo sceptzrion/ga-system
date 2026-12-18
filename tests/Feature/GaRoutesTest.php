@@ -10,6 +10,7 @@ it('serves the GA app on its clean URLs', function (string $path) {
     '/meeting-rooms/rooms',
     '/meeting-rooms/bookings',
     '/meeting-rooms/settings',
+    '/qr/k7m2p9x4q1',
     '/vehicles',
     '/stationery',
     '/goods',

@@ -20,6 +20,7 @@ import PengaturanPage from './pages/Pengaturan';
 import PengaturanRuangPage from './pages/PengaturanRuang';
 import PenggunaPage from './pages/Pengguna';
 import Placeholder, { LoginRequired, NoAccess } from './pages/Placeholder';
+import QrRoomPage from './pages/QrRoom';
 import RuanganPage from './pages/Ruangan';
 
 const ROUTES: Record<
@@ -104,6 +105,20 @@ const ROUTES: Record<
 function Shell() {
     const s = useStore();
     const isDesktop = useIsDesktop();
+
+    // Rute dinamis QR ruangan (/qr/:token)
+    const qrMatch = s.route.match(/^\/qr\/([A-Za-z0-9_-]+)$/);
+    if (qrMatch) {
+        return (
+            <>
+                <div key={s.route}>
+                    <QrRoomPage token={qrMatch[1]} />
+                </div>
+                <Toasts mobile={!isDesktop} />
+            </>
+        );
+    }
+
     const route = ROUTES[s.route] ? s.route : '/dashboard';
     const r = ROUTES[route];
 
@@ -122,13 +137,21 @@ function Shell() {
         s.role === 'tamu' &&
         r.feature &&
         isEmployeeFeature(r.feature, s.ops);
+    const qrOnlyHint =
+        r.feature === 'ruang-rapat' && s.ops.meetingRoomAccess === 'qr-only'
+            ? 'Masuk dengan akun User atau Admin untuk mengakses seluruh ruang rapat lintas lokasi, atau scan kode QR di depan ruangan untuk langsung menjadwalkan di lokasi tersebut tanpa masuk.'
+            : undefined;
     return (
         <>
             <ShellFrame desktop={isDesktop} crumbs={r.crumbs}>
                 {/* key resets page state when moving between pages or switching role */}
                 <div key={`${route}-${s.me?.id ?? 'guest'}`}>
                     {needLogin ? (
-                        <LoginRequired title={r.crumbs[0]} redirectTo={route} />
+                        <LoginRequired
+                            title={r.crumbs[0]}
+                            redirectTo={route}
+                            desc={qrOnlyHint}
+                        />
                     ) : blocked ? (
                         <NoAccess redirectTo={route} />
                     ) : (

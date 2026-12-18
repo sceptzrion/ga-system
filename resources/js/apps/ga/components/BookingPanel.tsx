@@ -119,6 +119,7 @@ export function BookingForm({
     onClose,
     onSaved,
     autoFocus = true,
+    allowedLocation,
 }: {
     mode: 'new' | 'edit';
     bookingId?: string;
@@ -127,6 +128,8 @@ export function BookingForm({
     onClose: () => void;
     onSaved: (ids: string[]) => void;
     autoFocus?: boolean;
+    /** Bila diisi (mode QR), pilihan ruangan & saran alternatif dibatasi ke lokasi ini. */
+    allowedLocation?: string;
 }) {
     const s = useStore();
     const now = useNow();
@@ -150,7 +153,11 @@ export function BookingForm({
         ? s.bookings.find((b) => b.id === bookingId)
         : undefined;
     const activeRooms = s.rooms.filter(
-        (r) => r.active || r.id === draft.roomId,
+        (r) =>
+            (r.active || r.id === draft.roomId) &&
+            (!allowedLocation ||
+                r.location.trim().toLowerCase() ===
+                    allowedLocation.trim().toLowerCase()),
     );
     const roomGroups = useMemo(
         () => groupRoomsByLocation(activeRooms),
@@ -300,9 +307,16 @@ export function BookingForm({
         const blockedBy = decisions.flatMap((d) => d.blockedBy);
         if (blockedBy.length) {
             setPendingOverrides(null);
+            const alts = suggestAlternatives(
+                allowedLocation ? { ...s, rooms: activeRooms } : s,
+                draft,
+                occurrences,
+                exclude,
+                now,
+            );
             setConflict({
                 hits: blockedBy,
-                ...suggestAlternatives(s, draft, occurrences, exclude, now),
+                ...alts,
             });
             return;
         }

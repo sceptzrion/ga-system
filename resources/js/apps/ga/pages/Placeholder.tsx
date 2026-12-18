@@ -32,9 +32,11 @@ export default function Placeholder({
 export function LoginRequired({
     title,
     redirectTo,
+    desc,
 }: {
     title: string;
     redirectTo: string;
+    desc?: string;
 }) {
     const s = useStore();
     return (
@@ -44,7 +46,10 @@ export function LoginRequired({
                 <EmptyState
                     icon={LogIn}
                     title={`Masuk untuk mengakses ${title}`}
-                    desc="Silakan masuk dengan akun User atau Admin untuk membuka halaman ini."
+                    desc={
+                        desc ??
+                        'Silakan masuk dengan akun User atau Admin untuk membuka halaman ini.'
+                    }
                     action={
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button

@@ -33,6 +33,7 @@ function formatOpsSummary(
 export default function Dashboard() {
     const s = useStore();
     const isGa = can(s.role, 'administrasi');
+    const canSeeAllRooms = can(s.role, 'ruang-rapat', s.ops);
     const activeRooms = s.rooms.filter((r) => r.active);
     const roomGroups = groupRoomsByLocation(s.rooms);
     const opsSummary = formatOpsSummary(s.ops.days, s.ops.slots);
@@ -86,9 +87,12 @@ export default function Dashboard() {
                                 Ruang Rapat
                             </h2>
                             <p className="text-cap text-abu mt-1.5">
-                                {s.ops.requireLoginForMeetingRooms
-                                    ? 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat.'
-                                    : 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat tanpa perlu masuk.'}
+                                {s.role === 'tamu' &&
+                                s.ops.meetingRoomAccess === 'qr-only'
+                                    ? 'Masuk untuk mengakses semua ruangan lintas lokasi, atau scan kode QR di depan ruang rapat untuk langsung menjadwalkan di area tersebut.'
+                                    : s.ops.meetingRoomAccess === 'public'
+                                      ? 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat tanpa perlu masuk.'
+                                      : 'Cek ketersediaan jadwal mingguan dan catat penggunaan ruang rapat.'}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -187,8 +191,8 @@ export default function Dashboard() {
                 )}
             </Card>
 
-            {/* Daftar ruang rapat per lokasi (pintasan langsung tanpa membuka agenda) */}
-            {roomGroups.length > 0 && (
+            {/* Daftar ruang rapat per lokasi (tampil bila punya akses seluruh ruangan) */}
+            {canSeeAllRooms && roomGroups.length > 0 && (
                 <Card>
                     <CardHeader
                         title="Daftar ruang rapat"
