@@ -54,7 +54,7 @@ export default function Dashboard() {
         },
         {
             label: 'Pengaturan rapat',
-            desc: 'Prioritas, batas & jam operasional',
+            desc: 'Prioritas, batas, jam & akses',
             path: '/meeting-rooms/settings',
         },
         {

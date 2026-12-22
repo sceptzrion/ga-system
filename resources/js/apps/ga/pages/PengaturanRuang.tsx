@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
     ArrowDown,
+    ArrowRight,
     ArrowUp,
     Check,
     Pencil,
@@ -37,6 +38,7 @@ import {
     spanOf,
     uid,
     useStore,
+    type MeetingRoomAccess,
     type Slot,
 } from '../lib/store';
 import {
@@ -49,7 +51,29 @@ import {
     weekdayOf,
 } from '../lib/time';
 
-type Tab = 'aturan' | 'jam';
+type Tab = 'aturan' | 'jam' | 'akses';
+
+const ACCESS_MODES: {
+    value: MeetingRoomAccess;
+    title: string;
+    desc: string;
+}[] = [
+    {
+        value: 'public',
+        title: 'Tanpa login (semua ruang)',
+        desc: 'Siapa saja di jaringan internal dapat melihat dan menjadwalkan seluruh ruang rapat dari menu utama maupun QR ruangan.',
+    },
+    {
+        value: 'qr-only',
+        title: 'Tanpa login khusus via QR ruangan',
+        desc: 'Pengakses tanpa login hanya dapat membuka jadwal lewat kode QR di depan ruangan (terbatas pada ruangan di lokasi yang sama). Login diperlukan untuk mengakses semua ruang lintas lokasi.',
+    },
+    {
+        value: 'login-required',
+        title: 'Harus login (semua akses)',
+        desc: 'Seluruh akses Ruang Rapat, termasuk melalui kode QR ruangan, mewajibkan login dengan akun User atau Admin.',
+    },
+];
 
 const MONTH_OPTIONS = [1, 2, 3, 4, 6, 12];
 
@@ -93,7 +117,7 @@ export default function PengaturanRuangPage() {
         <div>
             <PageHeader
                 title="Pengaturan Rapat"
-                desc="Aturan khusus penjadwalan ruang rapat: jenis rapat & prioritas, batas waktu, serta hari dan slot jam operasional."
+                desc="Aturan khusus penjadwalan ruang rapat: jenis rapat & prioritas, batas waktu, jam operasional, dan mode akses."
             />
 
             <div className="mb-5">
@@ -105,11 +129,102 @@ export default function PengaturanRuangPage() {
                     options={[
                         { value: 'aturan', label: 'Prioritas & Batas' },
                         { value: 'jam', label: 'Jam Operasional' },
+                        { value: 'akses', label: 'Akses' },
                     ]}
                 />
             </div>
 
-            {tab === 'aturan' ? <AturanTab /> : <JamOperasionalTab />}
+            {tab === 'aturan' ? (
+                <AturanTab />
+            ) : tab === 'jam' ? (
+                <JamOperasionalTab />
+            ) : (
+                <AksesTab />
+            )}
+        </div>
+    );
+}
+
+// ---------- Tab 3: Mode Akses Ruang Rapat ----------
+
+function AksesTab() {
+    const s = useStore();
+    const mode = s.ops.meetingRoomAccess;
+
+    function changeAccess(next: MeetingRoomAccess) {
+        if (next === mode) return;
+        s.setOps({ ...s.ops, meetingRoomAccess: next });
+        const picked = ACCESS_MODES.find((m) => m.value === next);
+        s.toast(
+            'ok',
+            'Mode akses Ruang Rapat diperbarui',
+            picked?.title ?? next,
+        );
+    }
+
+    return (
+        <div className="flex max-w-2xl flex-col gap-5">
+            <Card>
+                <CardHeader
+                    title="Akses Ruang Rapat"
+                    desc="Mengatur mekanisme akses tanpa login, QR per ruangan, atau wajib login."
+                />
+                <div className="p-5">
+                    <fieldset>
+                        <legend className="sr-only">
+                            Mode akses Ruang Rapat
+                        </legend>
+                        <div className="flex flex-col gap-2">
+                            {ACCESS_MODES.map((m) => {
+                                const active = mode === m.value;
+                                return (
+                                    <label
+                                        key={m.value}
+                                        className={cx(
+                                            'flex min-h-11 cursor-pointer items-start gap-3 rounded-btn border p-3 transition-colors',
+                                            active
+                                                ? 'border-navy bg-latar'
+                                                : 'border-garis hover:bg-latar/60',
+                                        )}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="meeting-room-access"
+                                            checked={active}
+                                            onChange={() =>
+                                                changeAccess(m.value)
+                                            }
+                                            className="accent-navy mt-0.5 size-5 shrink-0"
+                                        />
+                                        <span className="min-w-0">
+                                            <span className="text-body block font-semibold">
+                                                {m.title}
+                                            </span>
+                                            <span className="text-cap text-abu block">
+                                                {m.desc}
+                                            </span>
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                    <div className="border-garis mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                        <p className="text-cap text-abu">
+                            Kode QR tiap ruangan dapat dilihat, diunduh, atau
+                            diperbarui di Data Ruangan.
+                        </p>
+                        <Button
+                            variant="ghost"
+                            onClick={() => s.navigate('/meeting-rooms/rooms')}
+                            className="h-9 px-3"
+                        >
+                            Kelola QR ruangan{' '}
+                            <ArrowRight size={15} aria-hidden />
+                        </Button>
+                    </div>
+                </div>
+            </Card>
         </div>
     );
 }
