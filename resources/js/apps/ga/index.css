@@ -1,12 +1,14 @@
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@700&family=Source+Sans+3:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 @theme {
     --font-sans:
         'Source Sans 3', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
         sans-serif;
+    --font-brand: 'Outfit', var(--font-sans);
 
     --color-navy: #203449;
+    --color-brand-soft: #4f6d8a;
     --color-abu: #5f6e7e;
     --color-garis: #e3e8ed;
     --color-latar: #f4f6f8;

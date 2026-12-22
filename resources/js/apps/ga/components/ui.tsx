@@ -25,6 +25,33 @@ import { useStore } from '../lib/store';
 export const cx = (...c: (string | false | null | undefined)[]) =>
     c.filter(Boolean).join(' ');
 
+export function GenAffWordmark({
+    size = 'md',
+    className,
+}: {
+    size?: 'sm' | 'md' | 'lg';
+    className?: string;
+}) {
+    const sizeCls =
+        size === 'lg'
+            ? 'text-[24px]'
+            : size === 'sm'
+              ? 'text-[17px]'
+              : 'text-[19px]';
+    return (
+        <span
+            className={cx(
+                'font-brand inline-block leading-none font-bold tracking-[-0.02em] select-none',
+                sizeCls,
+                className,
+            )}
+        >
+            <span className="text-black">Gen</span>
+            <span className="text-brand-soft">Aff</span>
+        </span>
+    );
+}
+
 // ---------- Buttons ----------
 
 type Variant = 'primary' | 'secondary' | 'ghost';

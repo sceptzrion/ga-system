@@ -36,7 +36,7 @@ import {
     isoOf,
 } from '../lib/time';
 import { PanelFrame, Sheet } from './Panels';
-import { Avatar, cx } from './ui';
+import { Avatar, cx, GenAffWordmark } from './ui';
 
 interface NavChild {
     label: string;
@@ -131,15 +131,12 @@ function Brand({ compact }: { compact?: boolean }) {
                 />
             </span>
             <div className="min-w-0 leading-tight">
-                <p
-                    className={cx(
-                        'font-bold',
-                        compact ? 'text-body' : 'text-panel',
-                    )}
-                >
-                    GA System
+                <p>
+                    <GenAffWordmark size={compact ? 'md' : 'lg'} />
                 </p>
-                <p className="text-cap text-abu">PT Fuji Seat Indonesia</p>
+                <p className="text-cap text-abu mt-0.5">
+                    PT Fuji Seat Indonesia
+                </p>
             </div>
         </div>
     );

@@ -5,6 +5,7 @@ import {
     Card,
     cx,
     Field,
+    GenAffWordmark,
     Input,
     Message,
     Select,
@@ -34,12 +35,12 @@ function AuthShell({
                 )}
             >
                 <Card className="p-6 sm:p-8">
-                    <div className="mb-6 flex flex-col items-center text-center">
+                    <div className="border-garis mb-5 flex flex-col items-center border-b pb-5 text-center">
                         <button
                             type="button"
                             onClick={() => s.navigate('/dashboard')}
-                            aria-label="Kembali ke Beranda GA System"
-                            className="rounded-btn mb-3.5"
+                            aria-label="Kembali ke Beranda GenAff"
+                            className="rounded-btn mb-3"
                         >
                             <img
                                 src="/logo-fuji-seat.png"
@@ -47,13 +48,14 @@ function AuthShell({
                                 className="size-14 object-contain"
                             />
                         </button>
-                        <h1 className="text-[20px] leading-7 font-bold">
-                            {title}
-                        </h1>
-                        <p className="text-cap text-abu mt-0.5">
-                            GA System · PT Fuji Seat Indonesia
+                        <GenAffWordmark size="lg" />
+                        <p className="text-cap text-abu mt-1">
+                            PT Fuji Seat Indonesia
                         </p>
                     </div>
+                    <h1 className="text-panel mb-4 text-center font-bold">
+                        {title}
+                    </h1>
                     {children}
                 </Card>
 

@@ -49,7 +49,7 @@ export default function PengaturanPage() {
         <div>
             <PageHeader
                 title="Pengaturan Sistem"
-                desc="Konfigurasi umum lintas modul GA System."
+                desc="Konfigurasi umum lintas modul GenAff."
             />
 
             <div className="flex max-w-2xl flex-col gap-4">

@@ -10,7 +10,7 @@ import {
 import QRCode from 'qrcode';
 import { useStore, type Room } from '../lib/store';
 import { Dialog } from './Panels';
-import { Button, Message } from './ui';
+import { Button, GenAffWordmark, Message } from './ui';
 
 export function roomQrUrl(token: string) {
     if (typeof window === 'undefined') return `/qr/${token}`;
@@ -64,23 +64,34 @@ async function renderPosterDataUrl(
     ]);
 
     if (logoImg) {
-        const size = 92;
-        ctx.drawImage(logoImg, (W - size) / 2, 86, size, size);
+        const size = 90;
+        ctx.drawImage(logoImg, (W - size) / 2, 74, size, size);
     }
+
+    // Wordmark 2 nada (Outfit) + nama perusahaan
+    ctx.font = '700 40px "Outfit", "Source Sans 3", system-ui, sans-serif';
+    const wGen = ctx.measureText('Gen').width;
+    const wAff = ctx.measureText('Aff').width;
+    const startX = (W - (wGen + wAff)) / 2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Gen', startX, 212);
+    ctx.fillStyle = '#4F6D8A';
+    ctx.fillText('Aff', startX + wGen, 212);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#5F6E7E';
-    ctx.font = '600 24px "Source Sans 3", system-ui, sans-serif';
-    ctx.fillText('PT FUJI SEAT INDONESIA · GA SYSTEM', W / 2, 218);
+    ctx.font = '600 22px "Source Sans 3", system-ui, sans-serif';
+    ctx.fillText('PT Fuji Seat Indonesia', W / 2, 244);
 
     // Nama ruangan & lokasi
     ctx.fillStyle = '#203449';
-    ctx.font = '700 54px "Source Sans 3", system-ui, sans-serif';
-    ctx.fillText(room.name, W / 2, 298);
+    ctx.font = '700 52px "Source Sans 3", system-ui, sans-serif';
+    ctx.fillText(room.name, W / 2, 314);
 
     ctx.fillStyle = '#5F6E7E';
-    ctx.font = '600 30px "Source Sans 3", system-ui, sans-serif';
-    ctx.fillText(`Lokasi: ${room.location}`, W / 2, 348);
+    ctx.font = '600 28px "Source Sans 3", system-ui, sans-serif';
+    ctx.fillText(`Lokasi: ${room.location}`, W / 2, 358);
 
     // Kotak QR
     const qrBox = 520;
@@ -240,8 +251,9 @@ export function RoomQrModal({
                     <img
                         src="/logo-fuji-seat.png"
                         alt="Logo PT Fuji Seat Indonesia"
-                        className="mb-2 size-9 object-contain"
+                        className="mb-1.5 size-9 object-contain"
                     />
+                    <GenAffWordmark size="sm" className="mb-1" />
                     <p className="text-panel font-bold">{room.name}</p>
                     <p className="text-cap text-abu mb-3">
                         Lokasi: {room.location}
